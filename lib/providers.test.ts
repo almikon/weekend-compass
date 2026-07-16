@@ -1,0 +1,183 @@
+import { describe, expect, it, vi } from "vitest";
+import { ProviderError } from "./errors";
+import {
+  adaptGeocodingResponse,
+  adaptOpenTripMapResponse,
+  adaptOverpassResponse,
+  adaptWeatherResponse,
+  createPlacesProvider,
+} from "./providers";
+import type { HttpClient } from "./http";
+
+describe("Open-Meteo geocoding adapter", () => {
+  it("normalizes optional fields", () => {
+    expect(
+      adaptGeocodingResponse({
+        results: [{ id: 1, name: "Москва", latitude: 55.75, longitude: 37.62 }],
+      }),
+    ).toEqual([
+      {
+        id: "1",
+        name: "Москва",
+        country: "",
+        admin1: "",
+        latitude: 55.75,
+        longitude: 37.62,
+      },
+    ]);
+  });
+
+  it("rejects invalid coordinates", () => {
+    expect(() =>
+      adaptGeocodingResponse({ results: [{ name: "Ошибка", latitude: 150, longitude: 37 }] }),
+    ).toThrow(ProviderError);
+  });
+});
+
+describe("Overpass adapter", () => {
+  it("keeps provider DTO details inside the adapter", () => {
+    const candidates = adaptOverpassResponse(
+      {
+        elements: [
+          {
+            id: 42,
+            lat: 55.0794,
+            lon: 38.7783,
+            tags: { name: "Kolomna", "name:ru": "Коломна", place: "city", population: "140000" },
+          },
+        ],
+      },
+    );
+
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]).toMatchObject({
+      id: "42",
+      name: "Коломна",
+      source: "live",
+      placeType: "city",
+      population: 140000,
+    });
+    expect(candidates[0]).not.toHaveProperty("tags");
+  });
+});
+
+describe("Open-Meteo forecast adapter", () => {
+  const response = {
+    timezone: "Europe/Moscow",
+    utc_offset_seconds: 10800,
+    daily: {
+      time: ["2026-07-18"],
+      weather_code: [1],
+      temperature_2m_max: [24.2],
+      temperature_2m_min: [15.7],
+      precipitation_sum: [0.2],
+      precipitation_probability_max: [10],
+      wind_speed_10m_max: [8.4],
+      cloud_cover_mean: [20],
+    },
+    hourly: {
+      time: ["2026-07-18T09:00"],
+      temperature_2m: [18.5],
+      precipitation: [0],
+      precipitation_probability: [5],
+      wind_speed_10m: [6.2],
+      cloud_cover: [15],
+      weather_code: [1],
+    },
+  };
+
+  it("normalizes arrays and preserves timezone", () => {
+    expect(adaptWeatherResponse(response, ["2026-07-18"])).toEqual({
+      timezone: "Europe/Moscow",
+      utcOffsetSeconds: 10800,
+      status: "available",
+      unavailableDates: [],
+      days: [
+        {
+          date: "2026-07-18",
+          weatherCode: 1,
+          description: "Преимущественно ясно",
+          maxTemperature: 24,
+          minTemperature: 16,
+          precipitation: 0.2,
+          rainProbability: 10,
+          windSpeed: 8,
+          cloudCover: 20,
+        },
+      ],
+      hours: [
+        {
+          localTime: "2026-07-18T09:00",
+          temperature: 18.5,
+          precipitation: 0,
+          rainProbability: 5,
+          windSpeed: 6.2,
+          cloudCover: 15,
+          weatherCode: 1,
+        },
+      ],
+    });
+  });
+
+  it("rejects arrays with inconsistent lengths", () => {
+    expect(() =>
+      adaptWeatherResponse(
+        { ...response, daily: { ...response.daily, weather_code: [] } },
+        ["2026-07-18"],
+      ),
+    ).toThrow(ProviderError);
+  });
+
+  it("preserves missing values and reports unavailable dates", () => {
+    const partial = {
+      ...response,
+      daily: {
+        ...response.daily,
+        temperature_2m_min: [null],
+        precipitation_sum: [null],
+      },
+    };
+
+    const result = adaptWeatherResponse(partial, ["2026-07-18", "2026-07-19"]);
+
+    expect(result.status).toBe("partial");
+    expect(result.days[0].minTemperature).toBeNull();
+    expect(result.days[0].precipitation).toBeNull();
+    expect(result.unavailableDates).toEqual(["2026-07-19"]);
+  });
+});
+
+describe("OpenTripMap adapter", () => {
+  it("drops unnamed places and marks the source", () => {
+    expect(
+      adaptOpenTripMapResponse([
+        { name: "", kinds: "museum" },
+        { name: "Кремль", kinds: "architecture,interesting_places", dist: 1250 },
+      ]),
+    ).toEqual([
+      { name: "Кремль", kind: "architecture", distanceKm: 1.3, source: "opentripmap" },
+    ]);
+  });
+
+  it("returns fallback attractions when the HTTP provider fails", async () => {
+    process.env.OPENTRIPMAP_API_KEY = "test-secret";
+    const failingClient: HttpClient = {
+      requestJson: vi.fn().mockRejectedValue(
+        new ProviderError("PROVIDER_UNAVAILABLE", "OpenTripMap unavailable", "opentripmap"),
+      ),
+    };
+
+    const result = await createPlacesProvider(failingClient).findAttractions({
+      id: "kolomna",
+      name: "Коломна",
+      latitude: 55.0794,
+      longitude: 38.7783,
+      distanceKm: 115,
+      source: "live",
+    });
+
+    expect(result).toHaveLength(3);
+    expect(result.every((item) => item.source === "fallback")).toBe(true);
+    delete process.env.OPENTRIPMAP_API_KEY;
+  });
+});

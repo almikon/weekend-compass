@@ -18,24 +18,92 @@ export interface SearchRequest {
   };
 }
 
-export interface DailyWeather {
+export interface GeocodingResult extends Coordinates {
+  id: string;
+  name: string;
+  country: string;
+  admin1: string;
+}
+
+export interface DestinationCandidate extends Coordinates {
+  id: string;
+  name: string;
+  country?: string;
+  distanceKm: number;
+  source: "live" | "fallback";
+}
+
+export interface DailyForecast {
   date: string;
-  minTemperature: number;
-  maxTemperature: number;
-  rainProbability: number;
-  precipitation: number;
-  windSpeed: number;
-  weatherCode: number;
+  minTemperature: number | null;
+  maxTemperature: number | null;
+  rainProbability: number | null;
+  precipitation: number | null;
+  windSpeed: number | null;
+  cloudCover: number | null;
+  weatherCode: number | null;
   description: string;
+}
+
+export interface HourlyForecast {
+  localTime: string;
+  temperature: number | null;
+  rainProbability: number | null;
+  precipitation: number | null;
+  windSpeed: number | null;
+  cloudCover: number | null;
+  weatherCode: number | null;
+}
+
+export interface NormalizedForecast {
+  timezone: string;
+  utcOffsetSeconds: number;
+  status: "available" | "partial" | "unavailable";
+  days: DailyForecast[];
+  hours: HourlyForecast[];
+  unavailableDates: string[];
 }
 
 export interface Attraction {
   name: string;
   kind: string;
   distanceKm?: number;
+  source: "opentripmap" | "fallback";
 }
 
-export interface Destination {
+export interface RouteEstimate {
+  distanceKm: number;
+  durationMinutes: number;
+  source: "estimate" | "routing-provider";
+}
+
+export interface ScoreBreakdown {
+  weather: number;
+  attractions: number;
+  travel: number;
+  preference: number;
+  weights: {
+    weather: number;
+    attractions: number;
+    travel: number;
+    preference: number;
+  };
+  weighted: {
+    weather: number;
+    attractions: number;
+    travel: number;
+    preference: number;
+  };
+  total: number;
+}
+
+export interface RecommendationExplanation {
+  summary: string;
+  reasons: string[];
+  drawback: string;
+}
+
+export interface DestinationRecommendation {
   id: string;
   name: string;
   country?: string;
@@ -46,14 +114,22 @@ export interface Destination {
   weatherScore: number;
   attractionsScore: number;
   travelScore: number;
+  preferenceScore: number;
+  scoreBreakdown: ScoreBreakdown;
   summary: string;
-  weather: DailyWeather[];
+  explanation: RecommendationExplanation;
+  weather: DailyForecast[];
   attractions: Attraction[];
   source: "live" | "fallback";
 }
 
+// Compatibility aliases for the current public API. They can be removed after
+// consumers migrate to the domain names above.
+export type DailyWeather = DailyForecast;
+export type Destination = DestinationRecommendation;
+
 export interface SearchResponse {
-  destinations: Destination[];
+  destinations: DestinationRecommendation[];
   generatedAt: string;
   warnings: string[];
 }

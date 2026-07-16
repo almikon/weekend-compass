@@ -1,158 +1,421 @@
-import { fallbackAttractions, fallbackCandidates } from "./fallback";
-import { haversineKm } from "./geo";
+import { z } from "zod";
+import { generateCandidates, type RawCandidate } from "./candidate-generator";
+import { getCandidateGeneratorDefaults, getServerConfig } from "./config";
+import { ProviderError } from "./errors";
+import { fallbackAttractions, fallbackCandidateCatalog } from "./fallback";
+import { estimateDriveMinutes } from "./geo";
+import { httpClient, type HttpClient, type RetryPolicy } from "./http";
+import type {
+  CandidateProvider,
+  GeocodingProvider,
+  PlacesProvider,
+  RoutingProvider,
+  WeatherProvider,
+} from "./provider-ports";
 import { describeWeather } from "./weather";
-import type { Attraction, Coordinates, DailyWeather } from "./types";
+import { createWeatherService } from "./weather-service";
+import { getRequestSignal } from "./request-context";
+import { logServer } from "./logger";
+import type {
+  Attraction,
+  Coordinates,
+  DailyForecast,
+  DestinationCandidate,
+  GeocodingResult,
+  NormalizedForecast,
+} from "./types";
 
-const USER_AGENT = "WeekendCompass/0.1 contact@example.com";
-
-async function fetchJson<T>(url: string, init: RequestInit = {}, timeoutMs = 9000): Promise<T> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const response = await fetch(url, {
-      ...init,
-      signal: controller.signal,
-      headers: { "User-Agent": USER_AGENT, ...(init.headers ?? {}) },
-      next: { revalidate: 1800 },
-    });
-    if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
-    return (await response.json()) as T;
-  } finally {
-    clearTimeout(timeout);
-  }
+async function fetchProviderJson(
+  url: string,
+  provider: string,
+  init: RequestInit = {},
+  timeoutMs = 9000,
+  retry?: false | Partial<RetryPolicy>,
+  client: HttpClient = httpClient,
+): Promise<unknown> {
+  return client.requestJson({
+    url,
+    provider,
+    ...init,
+    headers: { "User-Agent": getServerConfig().userAgent, ...(init.headers ?? {}) },
+    timeoutMs,
+    maxResponseBytes: 1_000_000,
+    retry,
+    revalidateSeconds: 1800,
+    signal: getRequestSignal(),
+  });
 }
 
-export async function geocodeLocation(query: string) {
-  const params = new URLSearchParams({ name: query, count: "8", language: "ru", format: "json" });
-  const data = await fetchJson<{ results?: Array<Record<string, unknown>> }>(
-    `https://geocoding-api.open-meteo.com/v1/search?${params}`,
-  );
+function parseProviderResponse<T>(schema: z.ZodType<T>, input: unknown, provider: string): T {
+  const result = schema.safeParse(input);
+  if (!result.success) {
+    throw new ProviderError("INVALID_PROVIDER_RESPONSE", `${provider} returned an unexpected response`, provider, {
+      cause: result.error,
+    });
+  }
+  return result.data;
+}
+
+const geocodingResponseSchema = z.object({
+  results: z
+    .array(
+      z.object({
+        id: z.union([z.number(), z.string()]).optional(),
+        name: z.string().optional(),
+        country: z.string().optional(),
+        admin1: z.string().optional(),
+        latitude: z.number().finite().min(-90).max(90),
+        longitude: z.number().finite().min(-180).max(180),
+      }),
+    )
+    .optional(),
+});
+
+const overpassResponseSchema = z.object({
+  elements: z.array(
+    z.object({
+      id: z.number(),
+      lat: z.number().finite().min(-90).max(90),
+      lon: z.number().finite().min(-180).max(180),
+      tags: z.record(z.string(), z.string()).optional(),
+    }),
+  ),
+});
+
+const dailyForecastSchema = z.object({
+  time: z.array(z.string()),
+  weather_code: z.array(z.number().finite().nullable()),
+  temperature_2m_max: z.array(z.number().finite().nullable()),
+  temperature_2m_min: z.array(z.number().finite().nullable()),
+  precipitation_sum: z.array(z.number().finite().nullable()),
+  precipitation_probability_max: z.array(z.number().finite().nullable()),
+  wind_speed_10m_max: z.array(z.number().finite().nullable()),
+  cloud_cover_mean: z.array(z.number().finite().nullable()),
+});
+
+const hourlyForecastSchema = z.object({
+  time: z.array(z.string()),
+  temperature_2m: z.array(z.number().finite().nullable()),
+  precipitation: z.array(z.number().finite().nullable()),
+  precipitation_probability: z.array(z.number().finite().nullable()),
+  wind_speed_10m: z.array(z.number().finite().nullable()),
+  cloud_cover: z.array(z.number().finite().nullable()),
+  weather_code: z.array(z.number().finite().nullable()),
+});
+
+const weatherResponseSchema = z.object({
+  timezone: z.string().default("UTC"),
+  utc_offset_seconds: z.number().int().default(0),
+  daily: dailyForecastSchema,
+  hourly: hourlyForecastSchema.optional(),
+});
+
+const openTripMapResponseSchema = z.array(
+  z.object({
+    name: z.string().optional(),
+    kinds: z.string().optional(),
+    dist: z.number().finite().nonnegative().optional(),
+  }),
+);
+
+export function adaptGeocodingResponse(input: unknown): GeocodingResult[] {
+  const data = parseProviderResponse(geocodingResponseSchema, input, "open-meteo-geocoding");
   return (data.results ?? []).map((item) => ({
     id: String(item.id ?? `${item.latitude}-${item.longitude}`),
-    name: String(item.name ?? "Неизвестное место"),
-    country: String(item.country ?? ""),
-    admin1: String(item.admin1 ?? ""),
-    latitude: Number(item.latitude),
-    longitude: Number(item.longitude),
+    name: item.name ?? "Неизвестное место",
+    country: item.country ?? "",
+    admin1: item.admin1 ?? "",
+    latitude: item.latitude,
+    longitude: item.longitude,
   }));
 }
 
-type Candidate = {
-  id: string;
-  name: string;
-  country?: string;
-  latitude: number;
-  longitude: number;
-  distanceKm: number;
-  source: "live" | "fallback";
-};
-
-export async function findCandidateCities(origin: Coordinates, radiusKm: number): Promise<Candidate[]> {
-  const radiusMeters = Math.round(radiusKm * 1000);
-  const query = `[out:json][timeout:18];(
-    node["place"~"city|town"](around:${radiusMeters},${origin.latitude},${origin.longitude});
-  );out tags center 100;`;
-  try {
-    const data = await fetchJson<{ elements: Array<{ id: number; lat: number; lon: number; tags?: Record<string, string> }> }>(
-      "https://overpass-api.de/api/interpreter",
-      { method: "POST", body: new URLSearchParams({ data: query }) },
-      20000,
-    );
-    return data.elements
-      .filter((item) => item.tags?.name)
-      .map((item) => ({
-        id: String(item.id),
-        name: item.tags?.["name:ru"] ?? item.tags?.name ?? "Без названия",
-        country: item.tags?.["addr:country"],
-        latitude: item.lat,
-        longitude: item.lon,
-        distanceKm: haversineKm(origin, { latitude: item.lat, longitude: item.lon }),
-        source: "live" as const,
-        population: Number(item.tags?.population ?? 0),
-      }))
-      .filter((item) => item.distanceKm >= Math.min(15, radiusKm * 0.12) && item.distanceKm <= radiusKm)
-      .sort((a, b) => (b.population || 0) - (a.population || 0) || a.distanceKm - b.distanceKm)
-      .slice(0, 36)
-      .map(({ population: _population, ...item }) => item);
-  } catch {
-    return fallbackCandidates(origin, radiusKm).map((item) => ({
-      id: `${item.latitude}-${item.longitude}`,
-      name: item.name,
-      country: item.country,
-      latitude: item.latitude,
-      longitude: item.longitude,
-      distanceKm: item.distanceKm,
-      source: "fallback" as const,
+export function adaptOverpassResponse(
+  input: unknown,
+): RawCandidate[] {
+  const data = parseProviderResponse(overpassResponseSchema, input, "overpass");
+  return data.elements
+    .filter((item) => item.tags?.name)
+    .map((item) => ({
+      id: String(item.id),
+      name: item.tags?.["name:ru"] ?? item.tags?.name ?? "Без названия",
+      country: item.tags?.["addr:country"],
+      latitude: item.lat,
+      longitude: item.lon,
+      source: "live" as const,
+      placeType:
+        item.tags?.place === "city" || item.tags?.place === "town"
+          ? item.tags.place
+          : item.tags?.boundary === "administrative"
+            ? ("administrative" as const)
+            : ("unknown" as const),
+      population: item.tags?.population && Number.isFinite(Number(item.tags.population))
+        ? Number(item.tags.population)
+        : undefined,
     }));
-  }
 }
 
-export async function fetchWeather(
-  coordinates: Coordinates,
-  requestedDates: string[],
-): Promise<DailyWeather[]> {
-  const params = new URLSearchParams({
-    latitude: String(coordinates.latitude),
-    longitude: String(coordinates.longitude),
-    daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max",
-    timezone: "auto",
-    forecast_days: "16",
-  });
-  const data = await fetchJson<{
-    daily: {
-      time: string[];
-      weather_code: number[];
-      temperature_2m_max: number[];
-      temperature_2m_min: number[];
-      precipitation_sum: number[];
-      precipitation_probability_max: number[];
-      wind_speed_10m_max: number[];
-    };
-  }>(`https://api.open-meteo.com/v1/forecast?${params}`);
+export function adaptWeatherResponse(input: unknown, requestedDates: string[]): NormalizedForecast {
+  const data = parseProviderResponse(weatherResponseSchema, input, "open-meteo-forecast");
+  const expectedLength = data.daily.time.length;
+  const arrays = [
+    data.daily.weather_code,
+    data.daily.temperature_2m_max,
+    data.daily.temperature_2m_min,
+    data.daily.precipitation_sum,
+    data.daily.precipitation_probability_max,
+    data.daily.wind_speed_10m_max,
+    data.daily.cloud_cover_mean,
+  ];
+  if (arrays.some((values) => values.length !== expectedLength)) {
+    throw new ProviderError(
+      "INVALID_PROVIDER_RESPONSE",
+      "open-meteo-forecast returned inconsistent daily arrays",
+      "open-meteo-forecast",
+    );
+  }
 
   const wanted = new Set(requestedDates);
-  return data.daily.time
+  const days: DailyForecast[] = data.daily.time
     .map((date, index) => ({
       date,
-      minTemperature: Math.round(data.daily.temperature_2m_min[index]),
-      maxTemperature: Math.round(data.daily.temperature_2m_max[index]),
-      rainProbability: Math.round(data.daily.precipitation_probability_max[index] ?? 0),
-      precipitation: Number((data.daily.precipitation_sum[index] ?? 0).toFixed(1)),
-      windSpeed: Math.round(data.daily.wind_speed_10m_max[index] ?? 0),
+      minTemperature:
+        data.daily.temperature_2m_min[index] === null
+          ? null
+          : Math.round(data.daily.temperature_2m_min[index]),
+      maxTemperature:
+        data.daily.temperature_2m_max[index] === null
+          ? null
+          : Math.round(data.daily.temperature_2m_max[index]),
+      rainProbability:
+        data.daily.precipitation_probability_max[index] === null
+          ? null
+          : Math.round(data.daily.precipitation_probability_max[index]),
+      precipitation:
+        data.daily.precipitation_sum[index] === null
+          ? null
+          : Number(data.daily.precipitation_sum[index].toFixed(1)),
+      windSpeed:
+        data.daily.wind_speed_10m_max[index] === null
+          ? null
+          : Math.round(data.daily.wind_speed_10m_max[index]),
+      cloudCover:
+        data.daily.cloud_cover_mean[index] === null
+          ? null
+          : Math.round(data.daily.cloud_cover_mean[index]),
       weatherCode: data.daily.weather_code[index],
       description: describeWeather(data.daily.weather_code[index]),
     }))
     .filter((day) => wanted.has(day.date));
-}
 
-export async function fetchAttractions(city: Candidate): Promise<Attraction[]> {
-  const key = process.env.OPENTRIPMAP_API_KEY;
-  if (key) {
-    try {
-      const params = new URLSearchParams({
-        radius: "7000",
-        lon: String(city.longitude),
-        lat: String(city.latitude),
-        rate: "2",
-        limit: "6",
-        format: "json",
-        apikey: key,
-      });
-      const data = await fetchJson<Array<{ name?: string; kinds?: string; dist?: number }>>(
-        `https://api.opentripmap.com/0.1/ru/places/radius?${params}`,
+  const hourly = data.hourly;
+  if (hourly) {
+    const hourlyLength = hourly.time.length;
+    const hourlyArrays = [
+      hourly.temperature_2m,
+      hourly.precipitation,
+      hourly.precipitation_probability,
+      hourly.wind_speed_10m,
+      hourly.cloud_cover,
+      hourly.weather_code,
+    ];
+    if (hourlyArrays.some((values) => values.length !== hourlyLength)) {
+      throw new ProviderError(
+        "INVALID_PROVIDER_RESPONSE",
+        "open-meteo-forecast returned inconsistent hourly arrays",
+        "open-meteo-forecast",
       );
-      const attractions = data
-        .filter((item) => item.name)
-        .map((item) => ({
-          name: item.name as string,
-          kind: item.kinds?.split(",")[0] ?? "attraction",
-          distanceKm: item.dist ? Math.round((item.dist / 1000) * 10) / 10 : undefined,
-        }))
-        .slice(0, 5);
-      if (attractions.length) return attractions;
-    } catch {
-      // Continue with lightweight fallback.
     }
   }
-  return fallbackAttractions(city.name);
+
+  const hours = (hourly?.time ?? [])
+    .map((localTime, index) => ({
+      localTime,
+      temperature: hourly?.temperature_2m[index] ?? null,
+      precipitation: hourly?.precipitation[index] ?? null,
+      rainProbability: hourly?.precipitation_probability[index] ?? null,
+      windSpeed: hourly?.wind_speed_10m[index] ?? null,
+      cloudCover: hourly?.cloud_cover[index] ?? null,
+      weatherCode: hourly?.weather_code[index] ?? null,
+    }))
+    .filter((hour) => wanted.has(hour.localTime.slice(0, 10)));
+  const availableDates = new Set(days.map((day) => day.date));
+  const unavailableDates = requestedDates.filter((date) => !availableDates.has(date));
+  const hasMissingValues = days.some((day) =>
+    [
+      day.minTemperature,
+      day.maxTemperature,
+      day.rainProbability,
+      day.precipitation,
+      day.windSpeed,
+      day.cloudCover,
+      day.weatherCode,
+    ].some((value) => value === null),
+  );
+  const status = days.length === 0 ? "unavailable" : unavailableDates.length || hasMissingValues ? "partial" : "available";
+
+  return {
+    timezone: data.timezone,
+    utcOffsetSeconds: data.utc_offset_seconds,
+    status,
+    days,
+    hours,
+    unavailableDates,
+  };
 }
+
+export function adaptOpenTripMapResponse(input: unknown): Attraction[] {
+  const data = parseProviderResponse(openTripMapResponseSchema, input, "opentripmap");
+  return data
+    .filter((item): item is typeof item & { name: string } => Boolean(item.name?.trim()))
+    .map((item) => ({
+      name: item.name,
+      kind: item.kinds?.split(",")[0] ?? "attraction",
+      distanceKm: item.dist === undefined ? undefined : Math.round((item.dist / 1000) * 10) / 10,
+      source: "opentripmap" as const,
+    }))
+    .slice(0, 5);
+}
+
+export const geocodingProvider: GeocodingProvider = {
+  async search(query) {
+    const params = new URLSearchParams({ name: query, count: "8", language: "ru", format: "json" });
+    const data = await fetchProviderJson(
+      `https://geocoding-api.open-meteo.com/v1/search?${params}`,
+      "open-meteo-geocoding",
+    );
+    return adaptGeocodingResponse(data);
+  },
+};
+
+export const candidateProvider: CandidateProvider = {
+  async find(origin, radiusKm) {
+    const radiusMeters = Math.round(radiusKm * 1000);
+    const query = `[out:json][timeout:18];(
+      node["place"~"city|town"](around:${radiusMeters},${origin.latitude},${origin.longitude});
+    );out tags center 100;`;
+    try {
+      const data = await fetchProviderJson(
+        "https://overpass-api.de/api/interpreter",
+        "overpass",
+        { method: "POST", body: new URLSearchParams({ data: query }) },
+        20000,
+        { maxAttempts: 2, retryableMethods: new Set(["POST"]) },
+      );
+      const defaults = getCandidateGeneratorDefaults();
+      const result = generateCandidates(adaptOverpassResponse(data), origin, {
+        radiusKm,
+        minDistanceKm: Math.max(20, radiusKm * 0.12),
+        minPopulation: defaults.minPopulation,
+        maxCandidates: defaults.maxCandidates,
+        geographicSectors: defaults.geographicSectors,
+      });
+      logServer("info", "candidate_generation_completed", { ...result.diagnostics });
+      return result.candidates;
+    } catch (error) {
+      const defaults = getCandidateGeneratorDefaults();
+      const fallbackInput: RawCandidate[] = fallbackCandidateCatalog(origin).map((item) => ({
+        id: `${item.latitude}-${item.longitude}`,
+        name: item.name,
+        country: item.country,
+        latitude: item.latitude,
+        longitude: item.longitude,
+        source: "fallback" as const,
+        placeType: "city" as const,
+      }));
+      const result = generateCandidates(fallbackInput, origin, {
+        radiusKm,
+        minDistanceKm: Math.max(20, radiusKm * 0.12),
+        minPopulation: defaults.minPopulation,
+        maxCandidates: defaults.maxCandidates,
+        geographicSectors: defaults.geographicSectors,
+      });
+      logServer("warn", "candidate_generation_fallback", {
+        ...result.diagnostics,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
+      return result.candidates;
+    }
+  },
+};
+
+export const openMeteoWeatherProvider: WeatherProvider = {
+  async getForecast(coordinates, requestedDates) {
+    const params = new URLSearchParams({
+      latitude: String(coordinates.latitude),
+      longitude: String(coordinates.longitude),
+      daily:
+        "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,cloud_cover_mean",
+      hourly:
+        "temperature_2m,precipitation,precipitation_probability,wind_speed_10m,cloud_cover,weather_code",
+      timezone: "auto",
+      forecast_days: "16",
+    });
+    const data = await fetchProviderJson(
+      `https://api.open-meteo.com/v1/forecast?${params}`,
+      "open-meteo-forecast",
+    );
+    return adaptWeatherResponse(data, requestedDates);
+  },
+};
+
+export const weatherProvider = createWeatherService(openMeteoWeatherProvider, {
+  maxConcurrency: 5,
+  cacheTtlMs: 5 * 60 * 1000,
+});
+
+export function createPlacesProvider(client: HttpClient = httpClient): PlacesProvider {
+  return {
+    async findAttractions(city) {
+      const key = getServerConfig().openTripMapApiKey;
+      if (key) {
+        try {
+          const params = new URLSearchParams({
+            radius: "7000",
+            lon: String(city.longitude),
+            lat: String(city.latitude),
+            rate: "2",
+            limit: "6",
+            format: "json",
+            apikey: key,
+          });
+          const data = await fetchProviderJson(
+            `https://api.opentripmap.com/0.1/ru/places/radius?${params}`,
+            "opentripmap",
+            {},
+            9000,
+            undefined,
+            client,
+          );
+          const attractions = adaptOpenTripMapResponse(data);
+          if (attractions.length) return attractions;
+        } catch {
+          // The recommendation can still be returned with explicitly sourced fallback data.
+        }
+      }
+      return fallbackAttractions(city.name);
+    }
+  };
+}
+
+export const placesProvider: PlacesProvider = createPlacesProvider();
+
+export const routingProvider: RoutingProvider = {
+  async estimate(_origin, candidate) {
+    return {
+      distanceKm: candidate.distanceKm,
+      durationMinutes: estimateDriveMinutes(candidate.distanceKm),
+      source: "estimate",
+    };
+  },
+};
+
+// Compatibility functions for current callers. New application code should use
+// the provider interfaces and concrete objects above.
+export const geocodeLocation = (query: string) => geocodingProvider.search(query);
+export const findCandidateCities = (origin: Coordinates, radiusKm: number) =>
+  candidateProvider.find(origin, radiusKm);
+export async function fetchWeather(coordinates: Coordinates, requestedDates: string[]): Promise<DailyForecast[]> {
+  return (await weatherProvider.getForecast(coordinates, requestedDates)).days;
+}
+export const fetchAttractions = (candidate: DestinationCandidate) => placesProvider.findAttractions(candidate);

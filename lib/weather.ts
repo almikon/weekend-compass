@@ -1,4 +1,5 @@
-import type { Activity, DailyWeather, SearchRequest } from "./types";
+import type { DailyWeather, SearchRequest } from "./types";
+import { calculateDayWeatherScore, calculateWeatherScore } from "./ranking-service";
 
 const weatherDescriptions: Record<number, string> = {
   0: "Ясно",
@@ -24,41 +25,15 @@ const weatherDescriptions: Record<number, string> = {
   99: "Сильная гроза с градом",
 };
 
-export function describeWeather(code: number): string {
+export function describeWeather(code: number | null): string {
+  if (code === null) return "Прогноз недоступен";
   return weatherDescriptions[code] ?? "Переменная погода";
 }
 
-function clamp(value: number, min = 0, max = 100): number {
-  return Math.min(max, Math.max(min, value));
-}
-
-function temperatureScore(min: number, max: number, activity: Activity, preferredMin: number): number {
-  const ideal = activity === "nature" ? 20 : activity === "city" ? 19 : 18;
-  const mean = (min + max) / 2;
-  const comfort = 100 - Math.abs(mean - ideal) * 7;
-  const minimumPenalty = max < preferredMin ? (preferredMin - max) * 12 : 0;
-  return clamp(comfort - minimumPenalty);
-}
-
 export function scoreDay(day: DailyWeather, request: SearchRequest): number {
-  const temp = temperatureScore(
-    day.minTemperature,
-    day.maxTemperature,
-    request.activity,
-    request.weatherPreferences.minimumTemperature,
-  );
-  const rain = clamp(100 - Math.max(0, day.rainProbability - 5) * 1.25 - day.precipitation * 7);
-  const wind = clamp(100 - Math.max(0, day.windSpeed - 10) * 3.2);
-  const sky = day.weatherCode <= 2 ? 100 : day.weatherCode === 3 ? 72 : day.weatherCode >= 95 ? 20 : 52;
-
-  const thresholdPenalty =
-    Math.max(0, day.rainProbability - request.weatherPreferences.maximumRainProbability) * 0.8 +
-    Math.max(0, day.windSpeed - request.weatherPreferences.maximumWindSpeed) * 2;
-
-  return clamp(temp * 0.3 + rain * 0.4 + wind * 0.15 + sky * 0.15 - thresholdPenalty);
+  return calculateDayWeatherScore(day, request);
 }
 
 export function scoreWeather(days: DailyWeather[], request: SearchRequest): number {
-  if (!days.length) return 0;
-  return Math.round(days.reduce((sum, day) => sum + scoreDay(day, request), 0) / days.length);
+  return calculateWeatherScore(days, request);
 }

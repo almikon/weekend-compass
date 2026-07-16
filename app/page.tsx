@@ -12,7 +12,8 @@ function isoDate(offsetDays: number) {
   return date.toISOString().slice(0, 10);
 }
 
-function weatherIcon(code: number) {
+function weatherIcon(code: number | null) {
+  if (code === null) return "❔";
   if (code <= 1) return "☀️";
   if (code <= 3) return "⛅";
   if (code >= 95) return "⛈️";
@@ -181,8 +182,14 @@ function DestinationCard({ destination, index }: { destination: Destination; ind
       <div className="score"><strong>{destination.score}</strong><span>/100</span></div>
     </div>
     <p className="summary">{destination.summary}</p>
+    <div className="recommendation-explanation">
+      <div className="reasons">
+        {destination.explanation.reasons.slice(0, 2).map((reason) => <span key={reason}>✓ {reason}</span>)}
+      </div>
+      <p className="drawback">△ {destination.explanation.drawback}</p>
+    </div>
     <div className="metrics"><div><span>Расстояние</span><b>{destination.distanceKm} км</b></div><div><span>Примерно в пути</span><b>{formatDuration(destination.estimatedDriveMinutes)}</b></div><div><span>Погода</span><b>{destination.weatherScore}/100</b></div></div>
-    <div className="forecast">{destination.weather.map((day) => <div key={day.date}><span>{new Intl.DateTimeFormat("ru-RU", { weekday: "short" }).format(new Date(`${day.date}T12:00:00`))}</span><i>{weatherIcon(day.weatherCode)}</i><b>+{day.maxTemperature}°</b><small>дождь {day.rainProbability}%</small></div>)}</div>
+    <div className="forecast">{destination.weather.map((day) => <div key={day.date}><span>{new Intl.DateTimeFormat("ru-RU", { weekday: "short" }).format(new Date(`${day.date}T12:00:00`))}</span><i>{weatherIcon(day.weatherCode)}</i><b>{day.maxTemperature === null ? "—" : `${day.maxTemperature > 0 ? "+" : ""}${day.maxTemperature}°`}</b><small>{day.rainProbability === null ? "нет данных" : `дождь ${day.rainProbability}%`}</small></div>)}</div>
     <div className="attractions"><h4>Что посмотреть</h4>{destination.attractions.slice(0,3).map((item) => <span key={item.name}>• {item.name}</span>)}</div>
     <a className="map-link" target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${destination.coordinates.latitude}&mlon=${destination.coordinates.longitude}#map=11/${destination.coordinates.latitude}/${destination.coordinates.longitude}`}>Открыть на карте ↗</a>
   </article>

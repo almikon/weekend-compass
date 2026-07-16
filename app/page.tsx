@@ -1,11 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import type { Activity, Destination, SearchResponse } from "@/lib/types";
+import { useEffect, useMemo, useState } from "react";
+import type { Activity, Destination, GeocodingResult, SearchResponse } from "@/lib/types";
 import { formatDuration } from "@/lib/geo";
 import { getAttractionsPresentation } from "@/lib/attractions-presentation";
-
-type GeoResult = { id: string; name: string; country: string; admin1: string; latitude: number; longitude: number };
+import { createLocationSearch, type LocationSearchState } from "@/lib/location-search";
 
 function isoDate(offsetDays: number) {
   const date = new Date();
@@ -26,7 +25,7 @@ function weatherIcon(code: number | null) {
 export default function Home() {
   const [locationText, setLocationText] = useState("London");
   const [origin, setOrigin] = useState({ latitude: 51.5074, longitude: -0.1278 });
-  const [suggestions, setSuggestions] = useState<GeoResult[]>([]);
+  const [locationSearchState, setLocationSearchState] = useState<LocationSearchState>({ status: "idle", results: [] });
   const [radiusKm, setRadiusKm] = useState(150);
   const [activity, setActivity] = useState<Activity>("nature");
   const [dates, setDates] = useState([isoDate(5), isoDate(6)]);
@@ -36,31 +35,30 @@ export default function Home() {
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState("");
   const [response, setResponse] = useState<SearchResponse | null>(null);
+  const locationSearch = useMemo(() => createLocationSearch(), []);
+
+  useEffect(() => () => locationSearch.cancel(), [locationSearch]);
 
   const dateLabel = useMemo(
     () => dates.map((date) => new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short" }).format(new Date(`${date}T12:00:00`))).join("–"),
     [dates],
   );
 
-  async function searchLocations(value: string) {
+  function searchLocations(value: string) {
     setLocationText(value);
-    if (value.trim().length < 2) return setSuggestions([]);
-    try {
-      const res = await fetch(`/api/geocode?q=${encodeURIComponent(value)}`);
-      const data = await res.json();
-      setSuggestions(data.results ?? []);
-    } catch {
-      setSuggestions([]);
-    }
+    locationSearch.search(value, setLocationSearchState);
   }
 
-  function chooseLocation(item: GeoResult) {
+  function chooseLocation(item: GeocodingResult) {
+    locationSearch.cancel();
     setLocationText([item.name, item.admin1, item.country].filter(Boolean).join(", "));
     setOrigin({ latitude: item.latitude, longitude: item.longitude });
-    setSuggestions([]);
+    setLocationSearchState({ status: "idle", results: [] });
   }
 
   function useMyLocation() {
+    locationSearch.cancel();
+    setLocationSearchState({ status: "idle", results: [] });
     setLocating(true);
     setError("");
     navigator.geolocation.getCurrentPosition(
@@ -120,8 +118,11 @@ export default function Home() {
         <form className="search-card" onSubmit={submit}>
           <div className="field location-field">
             <label>Откуда едем</label>
-            <div className="input-row"><span>⌖</span><input value={locationText} onChange={(e) => searchLocations(e.target.value)} /></div>
-            {suggestions.length > 0 && <div className="suggestions">{suggestions.map((item) => <button type="button" key={item.id} onClick={() => chooseLocation(item)}><b>{item.name}</b><small>{[item.admin1, item.country].filter(Boolean).join(", ")}</small></button>)}</div>}
+            <div className="input-row"><span>⌖</span><input value={locationText} onChange={(e) => searchLocations(e.target.value)} role="combobox" aria-autocomplete="list" aria-controls="location-suggestions" aria-expanded={locationSearchState.results.length > 0} autoComplete="off" /></div>
+            {locationSearchState.results.length > 0 && <div className="suggestions" id="location-suggestions" role="listbox">{locationSearchState.results.map((item) => <button type="button" role="option" aria-selected="false" key={item.id} onClick={() => chooseLocation(item)}><b>{item.name}</b><small>{[item.admin1, item.country].filter(Boolean).join(", ")}</small></button>)}</div>}
+            {locationSearchState.status === "loading" && <div className="location-status" role="status">Ищем город…</div>}
+            {locationSearchState.status === "success" && locationSearchState.results.length === 0 && <div className="location-status" role="status">Город не найден</div>}
+            {locationSearchState.status === "error" && <div className="location-status location-error" role="alert">{locationSearchState.message}</div>}
             <button className="geo-button" type="button" onClick={useMyLocation} disabled={locating}>{locating ? "Определяем…" : "Использовать геолокацию"}</button>
           </div>
 

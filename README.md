@@ -91,6 +91,7 @@ npm run test:watch
 - `lib/routing-service.ts` — ограничение параллельности, TTL-cache и контролируемая fallback-оценка маршрута.
 - `lib/attractions-service.ts` — нормализация категорий, quality filters, deduplication, лимит, concurrency и bounded cache мест.
 - `lib/attractions-presentation.ts` — единые честные UI-подписи для `live`, `partial` и `fallback`.
+- `lib/location-search.ts` — debounce, отмена и защита от устаревших ответов поиска города.
 - `lib/request-context.ts`, `lib/logger.ts` — request ID и безопасные структурированные логи.
 - `lib/weather.ts` — погодный скоринг.
 - `lib/geo.ts` — геометрическое расстояние и fallback-оценка дорожного расстояния/времени.
@@ -110,6 +111,7 @@ npm run test:watch
 - [Итоги Спринта 6](docs/sprint-6-summary.md)
 - [Итоги Спринта 7](docs/sprint-7-summary.md)
 - [Итоги Спринта 8](docs/sprint-8-summary.md)
+- [Итоги Спринта 9](docs/sprint-9-summary.md)
 - [ADR 0002: прозрачный рейтинг v1](docs/adr/0002-transparent-ranking-v1.md)
 - [ADR 0003: OSRM и контролируемый fallback](docs/adr/0003-osrm-routing-fallback.md)
 - [ADR 0004: доменная модель и происхождение мест](docs/adr/0004-attractions-domain-status.md)
@@ -131,4 +133,4 @@ npm run test:watch
 
 ## Текущий этап
 
-Спринты 1–8 завершены: места из OpenTripMap проходят доменную нормализацию, фильтрацию и дедупликацию, запросы ограничены concurrency/cache, а API и UI явно различают `live`, `partial` и `fallback`.
+Спринты 1–9 завершены: поиск города выполняется после debounce 300 мс, отменяет предыдущий запрос и игнорирует устаревшие ответы; UI показывает состояния загрузки, пустого результата и ошибки. Рекомендации и места сохраняют реализованные ранее доменную нормализацию, контролируемую нагрузку и честные статусы источников.

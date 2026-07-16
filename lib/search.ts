@@ -83,6 +83,7 @@ export async function searchDestinations(
         distanceKm: Math.round(route.distanceKm),
         estimatedDriveMinutes: route.durationMinutes,
         routingSource: route.source,
+        routeGeometry: route.geometry,
         score: scoreBreakdown.total,
         weatherScore: item.weatherScore,
         attractionsScore,

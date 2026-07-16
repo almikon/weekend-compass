@@ -1,17 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SearchForm } from "./components/SearchForm";
 import { SearchStatus } from "./components/SearchStatus";
 import { ResultsToolbar } from "./components/ResultsToolbar";
 import { ResultsList } from "./components/ResultsList";
+import { MapComparison } from "./components/MapComparison";
 import { getSearchPhase, selectDestinations, type ResultViewOptions, type SearchPhase } from "@/lib/search-ui";
+import { selectedDestinationId as resolveSelectedDestinationId } from "@/lib/map-comparison";
 import type { SearchRequest, SearchResponse } from "@/lib/types";
 
 export default function Home() {
   const [phase, setPhase] = useState<SearchPhase>("initial");
   const [error, setError] = useState("");
   const [response, setResponse] = useState<SearchResponse | null>(null);
+  const [successfulRequest, setSuccessfulRequest] = useState<SearchRequest | null>(null);
+  const [selectedDestinationId, setSelectedDestinationId] = useState<string | null>(null);
   const [viewOptions, setViewOptions] = useState<ResultViewOptions>({ sort: "score", requireForecast: false, requireLiveRoute: false });
   const requestRef = useRef<{ controller: AbortController; generation: number } | null>(null);
   const generationRef = useRef(0);
@@ -19,6 +23,12 @@ export default function Home() {
   const visibleDestinations = useMemo(() => response ? selectDestinations(response.destinations, viewOptions) : [], [response, viewOptions]);
 
   useEffect(() => () => requestRef.current?.controller.abort(), []);
+  const effectiveSelectedDestinationId = resolveSelectedDestinationId(selectedDestinationId, visibleDestinations);
+
+  const selectDestination = useCallback((id: string, focusCard = false) => {
+    setSelectedDestinationId(id);
+    if (focusCard) requestAnimationFrame(() => document.getElementById(`destination-card-${id}`)?.focus());
+  }, []);
 
   async function submit(request: SearchRequest) {
     requestRef.current?.controller.abort();
@@ -28,6 +38,8 @@ export default function Home() {
     setPhase("loading");
     setError("");
     setResponse(null);
+    setSuccessfulRequest(null);
+    setSelectedDestinationId(null);
     try {
       const result = await fetch("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request), signal: controller.signal });
       const data: SearchResponse | { error?: string } = await result.json();
@@ -35,6 +47,7 @@ export default function Home() {
       if (generation !== generationRef.current || controller.signal.aborted) return;
       const nextResponse = data as SearchResponse;
       setResponse(nextResponse);
+      setSuccessfulRequest(request);
       setPhase(getSearchPhase(nextResponse));
       requestAnimationFrame(() => resultsHeadingRef.current?.focus());
     } catch (caught) {
@@ -57,7 +70,13 @@ export default function Home() {
     {response && response.destinations.length > 0 && <section className="results" aria-labelledby="results-title">
       <div className="results-head"><div><div className="eyebrow">ЛУЧШИЕ ВАРИАНТЫ</div><h2 id="results-title" ref={resultsHeadingRef} tabIndex={-1}>Куда стоит поехать</h2></div></div>
       <ResultsToolbar options={viewOptions} total={response.destinations.length} shown={visibleDestinations.length} onChange={setViewOptions}/>
-      <ResultsList destinations={visibleDestinations}/>
+      {successfulRequest && visibleDestinations.length > 0 && <MapComparison
+        origin={successfulRequest.origin}
+        destinations={visibleDestinations}
+        selectedId={effectiveSelectedDestinationId}
+        onSelect={selectDestination}
+      />}
+      <ResultsList origin={successfulRequest?.origin} destinations={visibleDestinations} selectedId={effectiveSelectedDestinationId} onSelect={selectDestination}/>
     </section>}
     <footer>Weekend Compass · MVP · Прогноз Open‑Meteo, геоданные OpenStreetMap, маршруты OSRM</footer>
   </main>;

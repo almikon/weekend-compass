@@ -126,6 +126,13 @@ const osrmRouteResponseSchema = z.object({
       z.object({
         distance: z.number().finite().positive(),
         duration: z.number().finite().positive(),
+        geometry: z.object({
+          type: z.literal("LineString"),
+          coordinates: z.array(z.tuple([
+            z.number().finite().min(-180).max(180),
+            z.number().finite().min(-90).max(90),
+          ])).min(2).max(10_000),
+        }).optional(),
       }),
     )
     .optional(),
@@ -296,6 +303,7 @@ export function adaptOsrmRouteResponse(input: unknown) {
     distanceKm: Math.round((route.distance / 1000) * 10) / 10,
     durationMinutes: Math.max(1, Math.round(route.duration / 60)),
     source: "routing-provider" as const,
+    geometry: route.geometry?.coordinates.map(([longitude, latitude]) => ({ latitude, longitude })),
   };
 }
 
@@ -432,7 +440,12 @@ export function createOsrmRoutingProvider(client: HttpClient = httpClient): Rout
   return {
     async estimate(origin, candidate) {
       const coordinates = `${origin.longitude},${origin.latitude};${candidate.longitude},${candidate.latitude}`;
-      const params = new URLSearchParams({ overview: "false", steps: "false", alternatives: "false" });
+      const params = new URLSearchParams({
+        overview: "simplified",
+        geometries: "geojson",
+        steps: "false",
+        alternatives: "false",
+      });
       const data = await fetchProviderJson(
         `${getServerConfig().routingApiBaseUrl}/route/v1/driving/${coordinates}?${params}`,
         "osrm",

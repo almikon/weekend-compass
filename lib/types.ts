@@ -82,6 +82,7 @@ export interface RouteEstimate {
   distanceKm: number;
   durationMinutes: number;
   source: "estimate" | "routing-provider";
+  geometry?: Coordinates[];
 }
 
 export interface ScoreBreakdown {
@@ -118,6 +119,7 @@ export interface DestinationRecommendation {
   distanceKm: number;
   estimatedDriveMinutes: number;
   routingSource: RouteEstimate["source"];
+  routeGeometry?: Coordinates[];
   score: number;
   weatherScore: number;
   attractionsScore: number;

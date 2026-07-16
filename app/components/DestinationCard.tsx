@@ -1,6 +1,7 @@
 import { formatDuration } from "@/lib/geo";
 import { getAttractionsPresentation } from "@/lib/attractions-presentation";
-import type { Destination } from "@/lib/types";
+import { buildOpenStreetMapRouteUrl } from "@/lib/map-comparison";
+import type { Coordinates, Destination } from "@/lib/types";
 
 function weatherIcon(code: number | null) {
   if (code === null) return "◇";
@@ -12,10 +13,21 @@ function weatherIcon(code: number | null) {
   return "🌫️";
 }
 
-export function DestinationCard({ destination, index }: { destination: Destination; index: number }) {
+export function DestinationCard({ origin, destination, index, selected, onSelect }: {
+  origin?: Coordinates;
+  destination: Destination;
+  index: number;
+  selected: boolean;
+  onSelect: (id: string) => void;
+}) {
   const attractions = getAttractionsPresentation(destination.attractionsStatus);
   const approximateRoute = destination.routingSource === "estimate";
-  return <article className="destination-card" aria-labelledby={`destination-${destination.id}`}>
+  return <article
+    id={`destination-card-${destination.id}`}
+    className={`destination-card${selected ? " selected" : ""}`}
+    aria-labelledby={`destination-${destination.id}`}
+    tabIndex={-1}
+  >
     <div className="card-top"><div className="rank" aria-label={`Место ${index + 1}`}>{String(index + 1).padStart(2, "0")}</div><div><h3 id={`destination-${destination.id}`}>{destination.name}</h3><p>{destination.country}</p></div><div className="score" aria-label={`Итоговый рейтинг ${destination.score} из 100`}><strong>{destination.score}</strong><span>/100</span></div></div>
     <div className="data-badges">
       {destination.source === "fallback" && <span className="data-badge fallback-badge">Резервный список городов</span>}
@@ -29,6 +41,9 @@ export function DestinationCard({ destination, index }: { destination: Destinati
     <div className="metrics"><div><span>{approximateRoute ? "Расстояние (оценка)" : "По дороге"}</span><b>≈ {destination.distanceKm} км</b></div><div><span>{approximateRoute ? "В пути (оценка)" : "В пути"}</span><b>≈ {formatDuration(destination.estimatedDriveMinutes)}</b></div><div><span>Погода</span><b>{destination.weatherScore}/100</b></div></div>
     <div className="forecast" aria-label="Прогноз погоды">{destination.weather.map((day) => <div key={day.date}><span>{new Intl.DateTimeFormat("ru-RU", { weekday: "short" }).format(new Date(`${day.date}T12:00:00`))}</span><i aria-hidden="true">{weatherIcon(day.weatherCode)}</i><b>{day.maxTemperature === null ? "—" : `${day.maxTemperature > 0 ? "+" : ""}${day.maxTemperature}°`}</b><small>{day.rainProbability === null ? "нет данных" : `дождь ${day.rainProbability}%`}</small></div>)}</div>
     <div className={`attractions ${destination.attractionsStatus}`}><h4>{attractions.title}</h4><small>{attractions.note}</small>{destination.attractions.slice(0, 3).map((item) => <span key={item.name}>• {item.name}</span>)}</div>
-    <a className="map-link" target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${destination.coordinates.latitude}&mlon=${destination.coordinates.longitude}#map=11/${destination.coordinates.latitude}/${destination.coordinates.longitude}`}>Открыть на карте ↗<span className="sr-only">: {destination.name}</span></a>
+    <div className="card-actions">
+      <button className="map-select" type="button" aria-pressed={selected} onClick={() => onSelect(destination.id)}>{selected ? "Выбрано на карте" : "Выбрать на карте"}</button>
+      {origin && <a className="map-link" target="_blank" rel="noreferrer" href={buildOpenStreetMapRouteUrl(origin, destination.coordinates)}>Открыть маршрут ↗<span className="sr-only">: {destination.name}</span></a>}
+    </div>
   </article>;
 }

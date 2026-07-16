@@ -38,7 +38,27 @@ function validateRoute(route: RouteEstimate): RouteEstimate {
     distanceKm: Math.round(route.distanceKm * 10) / 10,
     durationMinutes: Math.max(1, Math.round(route.durationMinutes)),
     source: "routing-provider",
+    geometry: normalizeRouteGeometry(route.geometry),
   };
+}
+
+export function normalizeRouteGeometry(geometry: Coordinates[] | undefined): Coordinates[] | undefined {
+  if (geometry === undefined) return undefined;
+  if (geometry.length < 2 || geometry.length > 10_000 || geometry.some((point) =>
+    !Number.isFinite(point.latitude)
+    || !Number.isFinite(point.longitude)
+    || point.latitude < -90
+    || point.latitude > 90
+    || point.longitude < -180
+    || point.longitude > 180
+  )) {
+    throw new ProviderError(
+      "INVALID_PROVIDER_RESPONSE",
+      "routing provider returned an invalid route geometry",
+      "routing-provider",
+    );
+  }
+  return geometry.map((point) => ({ latitude: point.latitude, longitude: point.longitude }));
 }
 
 export function createFallbackRouteEstimate(candidate: DestinationCandidate): RouteEstimate {

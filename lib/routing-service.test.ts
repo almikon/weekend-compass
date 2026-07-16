@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ProviderError } from "./errors";
 import type { RoutingProvider } from "./provider-ports";
-import { createFallbackRouteEstimate, createRoutingService } from "./routing-service";
+import { createFallbackRouteEstimate, createRoutingService, normalizeRouteGeometry } from "./routing-service";
 import type { DestinationCandidate } from "./types";
 
 const origin = { latitude: 55.7558, longitude: 37.6173 };
@@ -21,6 +21,7 @@ describe("routing service", () => {
         distanceKm: 121.34,
         durationMinutes: 129.6,
         source: "routing-provider",
+        geometry: [origin, { latitude: candidate.latitude, longitude: candidate.longitude }],
       }),
     };
     const service = createRoutingService(primary, { cacheTtlMs: 1000 });
@@ -29,10 +30,20 @@ describe("routing service", () => {
       distanceKm: 121.3,
       durationMinutes: 130,
       source: "routing-provider",
+      geometry: [origin, { latitude: candidate.latitude, longitude: candidate.longitude }],
     });
     await service.estimate(origin, candidate);
 
     expect(primary.estimate).toHaveBeenCalledTimes(1);
+  });
+
+  it("normalizes valid geometry and rejects malformed coordinates", () => {
+    expect(normalizeRouteGeometry([origin, candidate])).toEqual([
+      origin,
+      { latitude: candidate.latitude, longitude: candidate.longitude },
+    ]);
+    expect(() => normalizeRouteGeometry([origin])).toThrow(ProviderError);
+    expect(() => normalizeRouteGeometry([origin, { latitude: 95, longitude: 0 }])).toThrow(ProviderError);
   });
 
   it("uses an explicitly sourced fallback for provider and validation failures", async () => {

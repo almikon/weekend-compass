@@ -39,8 +39,17 @@ describe("Open-Meteo geocoding adapter", () => {
 describe("OSRM routing adapter", () => {
   it("normalizes metres and seconds", () => {
     expect(
-      adaptOsrmRouteResponse({ code: "Ok", routes: [{ distance: 121340, duration: 7820 }] }),
-    ).toEqual({ distanceKm: 121.3, durationMinutes: 130, source: "routing-provider" });
+      adaptOsrmRouteResponse({ code: "Ok", routes: [{
+        distance: 121340,
+        duration: 7820,
+        geometry: { type: "LineString", coordinates: [[37.61, 55.75], [38.77, 55.07]] },
+      }] }),
+    ).toEqual({
+      distanceKm: 121.3,
+      durationMinutes: 130,
+      source: "routing-provider",
+      geometry: [{ latitude: 55.75, longitude: 37.61 }, { latitude: 55.07, longitude: 38.77 }],
+    });
   });
 
   it("rejects missing routes and malformed values", () => {
@@ -78,6 +87,9 @@ describe("OSRM routing adapter", () => {
         timeoutMs: 6000,
       }),
     );
+    const calledUrl = (client.requestJson as ReturnType<typeof vi.fn>).mock.calls[0][0].url as string;
+    expect(calledUrl).toContain("overview=simplified");
+    expect(calledUrl).toContain("geometries=geojson");
   });
 });
 

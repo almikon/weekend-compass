@@ -2,22 +2,23 @@ import { z } from "zod";
 import { generateCandidates, type RawCandidate } from "./candidate-generator";
 import { getCandidateGeneratorDefaults, getServerConfig } from "./config";
 import { ProviderError } from "./errors";
-import { fallbackAttractions, fallbackCandidateCatalog } from "./fallback";
+import { fallbackCandidateCatalog } from "./fallback";
 import { httpClient, type HttpClient, type RetryPolicy } from "./http";
 import type {
   CandidateProvider,
   GeocodingProvider,
   PlacesProvider,
+  PlaceCandidate,
   RoutingProvider,
   WeatherProvider,
 } from "./provider-ports";
 import { describeWeather } from "./weather";
 import { createWeatherService } from "./weather-service";
 import { createRoutingService } from "./routing-service";
+import { createAttractionsService } from "./attractions-service";
 import { getRequestSignal } from "./request-context";
 import { logServer } from "./logger";
 import type {
-  Attraction,
   Coordinates,
   DailyForecast,
   DestinationCandidate,
@@ -276,17 +277,13 @@ export function adaptWeatherResponse(input: unknown, requestedDates: string[]): 
   };
 }
 
-export function adaptOpenTripMapResponse(input: unknown): Attraction[] {
+export function adaptOpenTripMapResponse(input: unknown): PlaceCandidate[] {
   const data = parseProviderResponse(openTripMapResponseSchema, input, "opentripmap");
-  return data
-    .filter((item): item is typeof item & { name: string } => Boolean(item.name?.trim()))
-    .map((item) => ({
-      name: item.name,
-      kind: item.kinds?.split(",")[0] ?? "attraction",
-      distanceKm: item.dist === undefined ? undefined : Math.round((item.dist / 1000) * 10) / 10,
-      source: "opentripmap" as const,
-    }))
-    .slice(0, 5);
+  return data.map((item) => ({
+    name: item.name ?? "",
+    kinds: item.kinds?.split(",").map((kind) => kind.trim()).filter(Boolean) ?? [],
+    distanceKm: item.dist === undefined ? undefined : item.dist / 1000,
+  }));
 }
 
 export function adaptOsrmRouteResponse(input: unknown) {
@@ -393,37 +390,43 @@ export function createPlacesProvider(client: HttpClient = httpClient): PlacesPro
   return {
     async findAttractions(city) {
       const key = getServerConfig().openTripMapApiKey;
-      if (key) {
-        try {
-          const params = new URLSearchParams({
-            radius: "7000",
-            lon: String(city.longitude),
-            lat: String(city.latitude),
-            rate: "2",
-            limit: "6",
-            format: "json",
-            apikey: key,
-          });
-          const data = await fetchProviderJson(
-            `https://api.opentripmap.com/0.1/ru/places/radius?${params}`,
-            "opentripmap",
-            {},
-            9000,
-            undefined,
-            client,
-          );
-          const attractions = adaptOpenTripMapResponse(data);
-          if (attractions.length) return attractions;
-        } catch {
-          // The recommendation can still be returned with explicitly sourced fallback data.
-        }
+      if (!key) {
+        throw new ProviderError(
+          "PROVIDER_UNAVAILABLE",
+          "OpenTripMap API key is not configured",
+          "opentripmap",
+        );
       }
-      return fallbackAttractions(city.name);
+      const params = new URLSearchParams({
+        radius: "7000",
+        lon: String(city.longitude),
+        lat: String(city.latitude),
+        rate: "2",
+        limit: "12",
+        format: "json",
+        apikey: key,
+      });
+      const data = await fetchProviderJson(
+        `https://api.opentripmap.com/0.1/ru/places/radius?${params}`,
+        "opentripmap",
+        {},
+        9000,
+        undefined,
+        client,
+      );
+      return adaptOpenTripMapResponse(data);
     }
   };
 }
 
 export const placesProvider: PlacesProvider = createPlacesProvider();
+export const attractionsProvider = createAttractionsService(placesProvider, {
+  maxConcurrency: 3,
+  cacheTtlMs: 30 * 60 * 1000,
+  fallbackCacheTtlMs: 5 * 60 * 1000,
+  maxCacheEntries: 500,
+  limit: 5,
+});
 
 export function createOsrmRoutingProvider(client: HttpClient = httpClient): RoutingProvider {
   return {
@@ -457,4 +460,5 @@ export const findCandidateCities = (origin: Coordinates, radiusKm: number) =>
 export async function fetchWeather(coordinates: Coordinates, requestedDates: string[]): Promise<DailyForecast[]> {
   return (await weatherProvider.getForecast(coordinates, requestedDates)).days;
 }
-export const fetchAttractions = (candidate: DestinationCandidate) => placesProvider.findAttractions(candidate);
+export const fetchAttractions = (candidate: DestinationCandidate, activity: import("./types").Activity) =>
+  attractionsProvider.findAttractions(candidate, activity);

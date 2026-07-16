@@ -1,11 +1,18 @@
 import type {
-  Attraction,
+  AttractionResult,
+  Activity,
   Coordinates,
   DestinationCandidate,
   GeocodingResult,
   NormalizedForecast,
   RouteEstimate,
 } from "./types";
+
+export interface PlaceCandidate {
+  name: string;
+  kinds: string[];
+  distanceKm?: number;
+}
 
 export interface GeocodingProvider {
   search(query: string): Promise<GeocodingResult[]>;
@@ -20,7 +27,11 @@ export interface WeatherProvider {
 }
 
 export interface PlacesProvider {
-  findAttractions(candidate: DestinationCandidate): Promise<Attraction[]>;
+  findAttractions(candidate: DestinationCandidate): Promise<PlaceCandidate[]>;
+}
+
+export interface AttractionsProvider {
+  findAttractions(candidate: DestinationCandidate, activity: Activity): Promise<AttractionResult>;
 }
 
 export interface RoutingProvider {
@@ -30,6 +41,6 @@ export interface RoutingProvider {
 export interface RecommendationProviders {
   candidates: CandidateProvider;
   weather: WeatherProvider;
-  places: PlacesProvider;
+  attractions: AttractionsProvider;
   routing: RoutingProvider;
 }

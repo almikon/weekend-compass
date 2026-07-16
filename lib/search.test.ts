@@ -48,10 +48,11 @@ describe("searchDestinations", () => {
           ],
         }),
       },
-      places: {
-        findAttractions: vi.fn().mockResolvedValue([
-          { name: "Коломенский кремль", kind: "architecture", source: "opentripmap" },
-        ]),
+      attractions: {
+        findAttractions: vi.fn().mockResolvedValue({
+          items: [{ name: "Идея: проверить музеи", category: "culture", source: "fallback" }],
+          status: "fallback",
+        }),
       },
       routing: {
         estimate: vi.fn().mockResolvedValue({
@@ -70,16 +71,20 @@ describe("searchDestinations", () => {
       distanceKm: 121,
       estimatedDriveMinutes: 130,
       routingSource: "estimate",
+      attractionsStatus: "fallback",
       source: "live",
     });
     expect(response.warnings).toContain(
       "Для части направлений дорожный маршрут недоступен: расстояние и время в пути оценены приблизительно.",
     );
+    expect(response.warnings).toContain(
+      "Для части направлений проверенные места недоступны: показаны общие идеи для поездки, а не реальные достопримечательности.",
+    );
     expect(response.destinations[0].scoreBreakdown.total).toBe(response.destinations[0].score);
     expect(response.destinations[0].scoreBreakdown).toMatchObject({
       weather: expect.any(Number),
       travel: expect.any(Number),
-      attractions: expect.any(Number),
+      attractions: 0,
       preference: expect.any(Number),
       weights: { weather: 0.45, travel: 0.25, attractions: 0.15, preference: 0.15 },
     });
@@ -133,7 +138,7 @@ describe("searchDestinations", () => {
               }),
         ),
       },
-      places: { findAttractions: vi.fn().mockResolvedValue([]) },
+      attractions: { findAttractions: vi.fn().mockResolvedValue({ items: [], status: "live" }) },
       routing: {
         estimate: vi.fn().mockImplementation((_origin, candidate) =>
           Promise.resolve({

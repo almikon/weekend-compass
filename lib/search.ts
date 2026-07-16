@@ -1,5 +1,5 @@
 import type { RecommendationProviders } from "./provider-ports";
-import { candidateProvider, placesProvider, routingProvider, weatherProvider } from "./providers";
+import { attractionsProvider, candidateProvider, routingProvider, weatherProvider } from "./providers";
 import { createRecommendationExplanation } from "./recommendation-explanation";
 import {
   calculateAttractionsScore,
@@ -14,7 +14,7 @@ import { createFallbackRouteEstimate } from "./routing-service";
 const defaultProviders: RecommendationProviders = {
   candidates: candidateProvider,
   weather: weatherProvider,
-  places: placesProvider,
+  attractions: attractionsProvider,
   routing: routingProvider,
 };
 
@@ -60,13 +60,15 @@ export async function searchDestinations(
 
   const destinations = await Promise.all(
     scored.map(async (item): Promise<Destination> => {
-      const [attractions, route] = await Promise.all([
-        providers.places.findAttractions(item.candidate),
+      const [attractionResult, route] = await Promise.all([
+        providers.attractions.findAttractions(item.candidate, request.activity),
         providers.routing.estimate(request.origin, item.candidate),
       ]);
+      const attractions = attractionResult.items;
+      const scoringAttractions = attractionResult.status === "fallback" ? [] : attractions;
       const travelScore = calculateTravelScore(route, request.radiusKm);
-      const attractionsScore = calculateAttractionsScore(attractions, request.activity);
-      const preferenceScore = calculatePreferenceScore(item.weather, attractions, request);
+      const attractionsScore = calculateAttractionsScore(scoringAttractions, request.activity);
+      const preferenceScore = calculatePreferenceScore(item.weather, scoringAttractions, request);
       const scoreBreakdown = calculateDestinationScore({
         weather: item.weatherScore,
         travel: travelScore,
@@ -89,6 +91,7 @@ export async function searchDestinations(
         scoreBreakdown,
         weather: item.weather,
         attractions,
+        attractionsStatus: attractionResult.status,
         source: item.candidate.source,
       };
       const explanation = createRecommendationExplanation(baseDestination);
@@ -99,8 +102,17 @@ export async function searchDestinations(
   return {
     destinations: destinations.sort((a, b) => b.score - a.score),
     generatedAt: new Date().toISOString(),
-    warnings: destinations.some((destination) => destination.routingSource === "estimate")
-      ? [...warnings, "Для части направлений дорожный маршрут недоступен: расстояние и время в пути оценены приблизительно."]
-      : warnings,
+    warnings: [
+      ...warnings,
+      ...(destinations.some((destination) => destination.routingSource === "estimate")
+        ? ["Для части направлений дорожный маршрут недоступен: расстояние и время в пути оценены приблизительно."]
+        : []),
+      ...(destinations.some((destination) => destination.attractionsStatus === "partial")
+        ? ["Для части направлений OpenTripMap вернул неполные данные о местах."]
+        : []),
+      ...(destinations.some((destination) => destination.attractionsStatus === "fallback")
+        ? ["Для части направлений проверенные места недоступны: показаны общие идеи для поездки, а не реальные достопримечательности."]
+        : []),
+    ],
   };
 }

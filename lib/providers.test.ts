@@ -195,18 +195,19 @@ describe("Open-Meteo forecast adapter", () => {
 });
 
 describe("OpenTripMap adapter", () => {
-  it("drops unnamed places and marks the source", () => {
+  it("keeps provider details in a neutral DTO for domain normalization", () => {
     expect(
       adaptOpenTripMapResponse([
         { name: "", kinds: "museum" },
         { name: "Кремль", kinds: "architecture,interesting_places", dist: 1250 },
       ]),
     ).toEqual([
-      { name: "Кремль", kind: "architecture", distanceKm: 1.3, source: "opentripmap" },
+      { name: "", kinds: ["museum"], distanceKm: undefined },
+      { name: "Кремль", kinds: ["architecture", "interesting_places"], distanceKm: 1.25 },
     ]);
   });
 
-  it("returns fallback attractions when the HTTP provider fails", async () => {
+  it("leaves provider failures for the Attractions Service", async () => {
     process.env.OPENTRIPMAP_API_KEY = "test-secret";
     const failingClient: HttpClient = {
       requestJson: vi.fn().mockRejectedValue(
@@ -214,17 +215,14 @@ describe("OpenTripMap adapter", () => {
       ),
     };
 
-    const result = await createPlacesProvider(failingClient).findAttractions({
-      id: "kolomna",
-      name: "Коломна",
-      latitude: 55.0794,
-      longitude: 38.7783,
-      distanceKm: 115,
-      source: "live",
-    });
-
-    expect(result).toHaveLength(3);
-    expect(result.every((item) => item.source === "fallback")).toBe(true);
+    await expect(createPlacesProvider(failingClient).findAttractions({
+        id: "kolomna",
+        name: "Коломна",
+        latitude: 55.0794,
+        longitude: 38.7783,
+        distanceKm: 115,
+        source: "live",
+      })).rejects.toBeInstanceOf(ProviderError);
     delete process.env.OPENTRIPMAP_API_KEY;
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fallbackAttractions, fallbackCandidates } from "./fallback";
+import { fallbackCandidates } from "./fallback";
 
 describe("fallback candidates", () => {
   it("keeps candidates inside the requested radius and sorts by distance", () => {
@@ -22,14 +22,5 @@ describe("fallback candidates", () => {
     expect(candidates.map((item) => item.name)).toEqual(
       expect.arrayContaining(["Rouen", "Reims", "Orléans"]),
     );
-  });
-});
-
-describe("fallback attractions", () => {
-  it("returns meaningful local placeholders", () => {
-    const attractions = fallbackAttractions("Коломна");
-
-    expect(attractions).toHaveLength(3);
-    expect(attractions[0].name).toContain("Коломна");
   });
 });

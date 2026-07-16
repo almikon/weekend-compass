@@ -1,4 +1,6 @@
 export type Activity = "nature" | "city" | "culture";
+export type AttractionCategory = Activity;
+export type AttractionsStatus = "live" | "partial" | "fallback";
 
 export interface Coordinates {
   latitude: number;
@@ -66,9 +68,14 @@ export interface NormalizedForecast {
 
 export interface Attraction {
   name: string;
-  kind: string;
+  category: AttractionCategory;
   distanceKm?: number;
   source: "opentripmap" | "fallback";
+}
+
+export interface AttractionResult {
+  items: Attraction[];
+  status: AttractionsStatus;
 }
 
 export interface RouteEstimate {
@@ -121,6 +128,7 @@ export interface DestinationRecommendation {
   explanation: RecommendationExplanation;
   weather: DailyForecast[];
   attractions: Attraction[];
+  attractionsStatus: AttractionsStatus;
   source: "live" | "fallback";
 }
 

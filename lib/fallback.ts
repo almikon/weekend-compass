@@ -1,4 +1,4 @@
-import type { Attraction, Coordinates } from "./types";
+import type { Coordinates } from "./types";
 import { haversineKm } from "./geo";
 
 const knownDestinations = [
@@ -63,10 +63,3 @@ export function fallbackCandidates(origin: Coordinates, radiusKm: number) {
     .slice(0, 24);
 }
 
-export function fallbackAttractions(city: string): Attraction[] {
-  return [
-    { name: `Исторический центр — ${city}`, kind: "architecture", source: "fallback" },
-    { name: `Главный городской музей`, kind: "museum", source: "fallback" },
-    { name: `Парк и прогулочный маршрут`, kind: "nature", source: "fallback" },
-  ];
-}

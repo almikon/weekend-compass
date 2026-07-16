@@ -11,7 +11,7 @@ describe("recommendation explanation", () => {
         rainProbability: 10, precipitation: 0, windSpeed: 8, cloudCover: 20,
         weatherCode: 1, description: "Ясно",
       }],
-      attractions: [{ name: "Парк", kind: "nature", source: "fallback" }],
+      attractions: [{ name: "Парк", category: "nature", source: "fallback" }],
       scoreBreakdown: {
         weather: 95, travel: 30, attractions: 70, preference: 90,
         weights: { weather: 0.45, travel: 0.25, attractions: 0.15, preference: 0.15 },

@@ -26,9 +26,9 @@ function day(overrides: Partial<DailyWeather> = {}): DailyWeather {
 }
 
 const natureAttractions: Attraction[] = [
-  { name: "Парк", kind: "nature", source: "fallback" },
-  { name: "Озеро", kind: "water", source: "fallback" },
-  { name: "Музей", kind: "museum", source: "fallback" },
+  { name: "Парк", category: "nature", source: "fallback" },
+  { name: "Озеро", category: "nature", source: "fallback" },
+  { name: "Музей", category: "culture", source: "fallback" },
 ];
 
 describe("ranking weights", () => {
@@ -73,7 +73,7 @@ describe("ranking components", () => {
     const matching = calculatePreferenceScore([day()], natureAttractions, request);
     const mismatching = calculatePreferenceScore(
       [day({ maxTemperature: 5, rainProbability: 90, windSpeed: 60 })],
-      [{ name: "Музей", kind: "museum", source: "fallback" }],
+      [{ name: "Музей", category: "culture", source: "fallback" }],
       request,
     );
     expect(matching).toBeGreaterThan(mismatching);

@@ -8,12 +8,6 @@ import type {
   SearchRequest,
 } from "./types";
 
-const ACTIVITY_KINDS: Record<Activity, string[]> = {
-  nature: ["nature", "park", "garden", "forest", "water", "viewpoint", "natural"],
-  city: ["architecture", "historic", "urban", "food", "shopping", "square"],
-  culture: ["museum", "theatre", "theater", "gallery", "cultural", "heritage", "religion"],
-};
-
 export function clampScore(value: number): number {
   return Math.min(100, Math.max(0, value));
 }
@@ -95,8 +89,7 @@ export function calculateTravelScore(
 }
 
 function attractionMatchesActivity(attraction: Attraction, activity: Activity): boolean {
-  const kind = attraction.kind.toLowerCase();
-  return ACTIVITY_KINDS[activity].some((keyword) => kind.includes(keyword));
+  return attraction.category === activity;
 }
 
 export function calculateAttractionsScore(attractions: Attraction[], activity: Activity): number {

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import type { Activity, Destination, SearchResponse } from "@/lib/types";
 import { formatDuration } from "@/lib/geo";
+import { getAttractionsPresentation } from "@/lib/attractions-presentation";
 
 type GeoResult = { id: string; name: string; country: string; admin1: string; latitude: number; longitude: number };
 
@@ -175,6 +176,7 @@ export default function Home() {
 }
 
 function DestinationCard({ destination, index }: { destination: Destination; index: number }) {
+  const attractionsPresentation = getAttractionsPresentation(destination.attractionsStatus);
   return <article className="destination-card">
     <div className="card-top">
       <div className="rank">{String(index + 1).padStart(2, "0")}</div>
@@ -190,7 +192,7 @@ function DestinationCard({ destination, index }: { destination: Destination; ind
     </div>
     <div className="metrics"><div><span>{destination.routingSource === "routing-provider" ? "По дороге" : "Расстояние (оценка)"}</span><b>{destination.distanceKm} км</b></div><div><span>{destination.routingSource === "routing-provider" ? "В пути" : "В пути (оценка)"}</span><b>{formatDuration(destination.estimatedDriveMinutes)}</b></div><div><span>Погода</span><b>{destination.weatherScore}/100</b></div></div>
     <div className="forecast">{destination.weather.map((day) => <div key={day.date}><span>{new Intl.DateTimeFormat("ru-RU", { weekday: "short" }).format(new Date(`${day.date}T12:00:00`))}</span><i>{weatherIcon(day.weatherCode)}</i><b>{day.maxTemperature === null ? "—" : `${day.maxTemperature > 0 ? "+" : ""}${day.maxTemperature}°`}</b><small>{day.rainProbability === null ? "нет данных" : `дождь ${day.rainProbability}%`}</small></div>)}</div>
-    <div className="attractions"><h4>Что посмотреть</h4>{destination.attractions.slice(0,3).map((item) => <span key={item.name}>• {item.name}</span>)}</div>
+    <div className={`attractions ${destination.attractionsStatus}`}><h4>{attractionsPresentation.title}</h4><small>{attractionsPresentation.note}</small>{destination.attractions.slice(0,3).map((item) => <span key={item.name}>• {item.name}</span>)}</div>
     <a className="map-link" target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${destination.coordinates.latitude}&mlon=${destination.coordinates.longitude}#map=11/${destination.coordinates.latitude}/${destination.coordinates.longitude}`}>Открыть на карте ↗</a>
   </article>
 }

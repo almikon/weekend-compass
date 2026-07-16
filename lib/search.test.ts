@@ -69,8 +69,12 @@ describe("searchDestinations", () => {
       id: "kolomna",
       distanceKm: 121,
       estimatedDriveMinutes: 130,
+      routingSource: "estimate",
       source: "live",
     });
+    expect(response.warnings).toContain(
+      "Для части направлений дорожный маршрут недоступен: расстояние и время в пути оценены приблизительно.",
+    );
     expect(response.destinations[0].scoreBreakdown.total).toBe(response.destinations[0].score);
     expect(response.destinations[0].scoreBreakdown).toMatchObject({
       weather: expect.any(Number),

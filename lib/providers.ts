@@ -3,7 +3,6 @@ import { generateCandidates, type RawCandidate } from "./candidate-generator";
 import { getCandidateGeneratorDefaults, getServerConfig } from "./config";
 import { ProviderError } from "./errors";
 import { fallbackAttractions, fallbackCandidateCatalog } from "./fallback";
-import { estimateDriveMinutes } from "./geo";
 import { httpClient, type HttpClient, type RetryPolicy } from "./http";
 import type {
   CandidateProvider,
@@ -14,6 +13,7 @@ import type {
 } from "./provider-ports";
 import { describeWeather } from "./weather";
 import { createWeatherService } from "./weather-service";
+import { createRoutingService } from "./routing-service";
 import { getRequestSignal } from "./request-context";
 import { logServer } from "./logger";
 import type {
@@ -117,6 +117,18 @@ const openTripMapResponseSchema = z.array(
     dist: z.number().finite().nonnegative().optional(),
   }),
 );
+
+const osrmRouteResponseSchema = z.object({
+  code: z.string(),
+  routes: z
+    .array(
+      z.object({
+        distance: z.number().finite().positive(),
+        duration: z.number().finite().positive(),
+      }),
+    )
+    .optional(),
+});
 
 export function adaptGeocodingResponse(input: unknown): GeocodingResult[] {
   const data = parseProviderResponse(geocodingResponseSchema, input, "open-meteo-geocoding");
@@ -277,6 +289,19 @@ export function adaptOpenTripMapResponse(input: unknown): Attraction[] {
     .slice(0, 5);
 }
 
+export function adaptOsrmRouteResponse(input: unknown) {
+  const data = parseProviderResponse(osrmRouteResponseSchema, input, "osrm");
+  const route = data.routes?.[0];
+  if (data.code !== "Ok" || !route) {
+    throw new ProviderError("PROVIDER_UNAVAILABLE", "osrm could not find a driving route", "osrm");
+  }
+  return {
+    distanceKm: Math.round((route.distance / 1000) * 10) / 10,
+    durationMinutes: Math.max(1, Math.round(route.duration / 60)),
+    source: "routing-provider" as const,
+  };
+}
+
 export const geocodingProvider: GeocodingProvider = {
   async search(query) {
     const params = new URLSearchParams({ name: query, count: "8", language: "ru", format: "json" });
@@ -400,15 +425,29 @@ export function createPlacesProvider(client: HttpClient = httpClient): PlacesPro
 
 export const placesProvider: PlacesProvider = createPlacesProvider();
 
-export const routingProvider: RoutingProvider = {
-  async estimate(_origin, candidate) {
-    return {
-      distanceKm: candidate.distanceKm,
-      durationMinutes: estimateDriveMinutes(candidate.distanceKm),
-      source: "estimate",
-    };
-  },
-};
+export function createOsrmRoutingProvider(client: HttpClient = httpClient): RoutingProvider {
+  return {
+    async estimate(origin, candidate) {
+      const coordinates = `${origin.longitude},${origin.latitude};${candidate.longitude},${candidate.latitude}`;
+      const params = new URLSearchParams({ overview: "false", steps: "false", alternatives: "false" });
+      const data = await fetchProviderJson(
+        `${getServerConfig().routingApiBaseUrl}/route/v1/driving/${coordinates}?${params}`,
+        "osrm",
+        {},
+        6000,
+        { maxAttempts: 2 },
+        client,
+      );
+      return adaptOsrmRouteResponse(data);
+    },
+  };
+}
+
+export const routingProvider: RoutingProvider = createRoutingService(createOsrmRoutingProvider(), {
+  maxConcurrency: 3,
+  cacheTtlMs: 30 * 60 * 1000,
+  maxCacheEntries: 500,
+});
 
 // Compatibility functions for current callers. New application code should use
 // the provider interfaces and concrete objects above.

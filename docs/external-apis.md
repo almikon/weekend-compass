@@ -8,6 +8,7 @@
 | Open-Meteo Forecast | `https://api.open-meteo.com/v1/forecast` | То же | Отдельный запрос для каждого из максимум 28 кандидатов; 16 дней прогноза, daily-поля, `timezone=auto` | Нет гарантии доступности free-tier. Даты вне доступного прогноза дают пустой нормализованный результат. Для коммерческого использования нужен подходящий платный план/endpoint |
 | OpenStreetMap Overpass | `https://overpass-api.de/api/interpreter` | Нет | POST-запрос городов/посёлков в радиусе; timeout в запросе 18 с, клиентский timeout 20 с | Публичная community-инфраструктура без SLA. Оператор указывает безопасный ориентир менее 10 000 запросов и 1 GB загрузок в день; тяжёлые или частые запросы могут быть отклонены |
 | OpenTripMap | `https://api.opentripmap.com/0.1/ru/places/radius` | `OPENTRIPMAP_API_KEY` | До 6 мест в радиусе 7 км для каждого финального кандидата; при отсутствии ключа используется fallback | База заявлена под ODbL и агрегирует открытые источники. Лимиты конкретного API key/тарифа не зафиксированы в коде и должны быть подтверждены в кабинете провайдера |
+| OSRM Route API | `https://router.project-osrm.org/route/v1/driving/{coordinates}` или `ROUTING_API_BASE_URL` | Нет для demo; зависит от собственного endpoint | Автомобильный маршрут для максимум 8 финальных кандидатов; `overview=false`, timeout 6 с, максимум 3 одновременных вызова, TTL-cache 30 минут/500 записей | Публичный сервер заявлен как demo и не даёт SLA. Для production требуется собственный OSRM или контрактный поставщик. Маршрутизация основана на OpenStreetMap; сохранять attribution |
 | OpenStreetMap website | `https://www.openstreetmap.org/` | Нет | Пользовательская ссылка на карту, тайлы не встраиваются | В footer есть указание OpenStreetMap. При будущем встраивании карты отдельно проверить tile usage policy и корректную attribution |
 
 ## Техническая конфигурация после Спринта 3
@@ -18,6 +19,7 @@
 - Общий `User-Agent` содержит URL репозитория и переопределяется через `APP_USER_AGENT`.
 - Next.js revalidation задана как 1 800 секунд для всех запросов через общий helper, но фактическое поведение POST-запроса Overpass следует проверить отдельно.
 - OpenTripMap key передаётся в query string. Структурированный logger редактирует `apikey` и другие секретные параметры.
+- OSRM получает координаты в порядке `longitude,latitude`. Ответ валидируется, метры/секунды нормализуются в км/минуты. Ошибка отдельного маршрута даёт `source: estimate` и пользовательское предупреждение, но не отменяет рекомендации.
 
 ## Источники
 
@@ -27,3 +29,5 @@
 - Open-Meteo Geocoding docs: https://open-meteo.com/en/docs/geocoding-api
 - Overpass API: https://wiki.openstreetmap.org/wiki/Overpass_API
 - OpenTripMap API: https://dev.opentripmap.org/
+- OSRM Route API: https://github.com/Project-OSRM/osrm-backend/blob/master/docs/http.md
+- OSRM backend и demo server: https://github.com/Project-OSRM/osrm-backend

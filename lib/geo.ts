@@ -15,9 +15,13 @@ export function haversineKm(a: Coordinates, b: Coordinates): number {
 }
 
 export function estimateDriveMinutes(distanceKm: number): number {
-  const roadDistance = distanceKm * 1.22;
+  const roadDistance = estimateRoadDistanceKm(distanceKm);
   const averageSpeed = distanceKm < 60 ? 48 : 68;
   return Math.round((roadDistance / averageSpeed) * 60);
+}
+
+export function estimateRoadDistanceKm(directDistanceKm: number): number {
+  return Math.round(directDistanceKm * 1.22 * 10) / 10;
 }
 
 export function formatDuration(minutes: number): string {

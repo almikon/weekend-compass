@@ -5,6 +5,7 @@ describe("provider configuration health", () => {
   afterEach(() => {
     delete process.env.OPENTRIPMAP_API_KEY;
     delete process.env.APP_USER_AGENT;
+    delete process.env.ROUTING_API_BASE_URL;
   });
 
   it("reports the optional OpenTripMap integration as degraded without exposing secrets", () => {
@@ -19,5 +20,13 @@ describe("provider configuration health", () => {
   it("uses an identifiable default User-Agent", () => {
     expect(getServerConfig().userAgent).toContain("github.com/almikon/weekend-compass");
     expect(getServerConfig().userAgent).not.toContain("example.com");
+  });
+
+  it("reports whether routing uses the public demo or a custom endpoint", () => {
+    expect(getProviderConfigurationHealth().providers.osrm.endpoint).toBe("demo");
+    process.env.ROUTING_API_BASE_URL = "https://routing.internal.example/";
+
+    expect(getServerConfig().routingApiBaseUrl).toBe("https://routing.internal.example");
+    expect(getProviderConfigurationHealth().providers.osrm.endpoint).toBe("custom");
   });
 });

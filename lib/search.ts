@@ -9,6 +9,7 @@ import {
   calculateWeatherScore,
 } from "./ranking-service";
 import type { Destination, SearchRequest, SearchResponse } from "./types";
+import { createFallbackRouteEstimate } from "./routing-service";
 
 const defaultProviders: RecommendationProviders = {
   candidates: candidateProvider,
@@ -41,9 +42,9 @@ export async function searchDestinations(
     .filter((result): result is PromiseFulfilledResult<Awaited<(typeof weatherSettled)[number] extends PromiseSettledResult<infer T> ? T : never>> => result.status === "fulfilled")
     .map(({ value }) => {
       const weatherScore = calculateWeatherScore(value.weather, request);
-      const estimatedDurationMinutes = Math.max(30, (value.candidate.distanceKm / 70) * 60);
+      const estimatedRoute = createFallbackRouteEstimate(value.candidate);
       const tScore = calculateTravelScore(
-        { distanceKm: value.candidate.distanceKm, durationMinutes: estimatedDurationMinutes },
+        estimatedRoute,
         request.radiusKm,
       );
       const preliminaryScore = Math.round(weatherScore * 0.65 + tScore * 0.35);
@@ -79,6 +80,7 @@ export async function searchDestinations(
         coordinates: { latitude: item.candidate.latitude, longitude: item.candidate.longitude },
         distanceKm: Math.round(route.distanceKm),
         estimatedDriveMinutes: route.durationMinutes,
+        routingSource: route.source,
         score: scoreBreakdown.total,
         weatherScore: item.weatherScore,
         attractionsScore,
@@ -97,6 +99,8 @@ export async function searchDestinations(
   return {
     destinations: destinations.sort((a, b) => b.score - a.score),
     generatedAt: new Date().toISOString(),
-    warnings,
+    warnings: destinations.some((destination) => destination.routingSource === "estimate")
+      ? [...warnings, "Для части направлений дорожный маршрут недоступен: расстояние и время в пути оценены приблизительно."]
+      : warnings,
   };
 }

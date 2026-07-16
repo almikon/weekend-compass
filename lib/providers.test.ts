@@ -3,9 +3,11 @@ import { ProviderError } from "./errors";
 import {
   adaptGeocodingResponse,
   adaptOpenTripMapResponse,
+  adaptOsrmRouteResponse,
   adaptOverpassResponse,
   adaptWeatherResponse,
   createPlacesProvider,
+  createOsrmRoutingProvider,
 } from "./providers";
 import type { HttpClient } from "./http";
 
@@ -31,6 +33,51 @@ describe("Open-Meteo geocoding adapter", () => {
     expect(() =>
       adaptGeocodingResponse({ results: [{ name: "Ошибка", latitude: 150, longitude: 37 }] }),
     ).toThrow(ProviderError);
+  });
+});
+
+describe("OSRM routing adapter", () => {
+  it("normalizes metres and seconds", () => {
+    expect(
+      adaptOsrmRouteResponse({ code: "Ok", routes: [{ distance: 121340, duration: 7820 }] }),
+    ).toEqual({ distanceKm: 121.3, durationMinutes: 130, source: "routing-provider" });
+  });
+
+  it("rejects missing routes and malformed values", () => {
+    expect(() => adaptOsrmRouteResponse({ code: "NoRoute", routes: [] })).toThrow(ProviderError);
+    expect(() =>
+      adaptOsrmRouteResponse({ code: "Ok", routes: [{ distance: -1, duration: 50 }] }),
+    ).toThrow(ProviderError);
+  });
+
+  it("sends coordinates in OSRM longitude-latitude order", async () => {
+    const client: HttpClient = {
+      requestJson: vi.fn().mockResolvedValue({
+        code: "Ok",
+        routes: [{ distance: 121340, duration: 7820 }],
+      }),
+    };
+    const provider = createOsrmRoutingProvider(client);
+
+    await provider.estimate(
+      { latitude: 55.7558, longitude: 37.6173 },
+      {
+        id: "kolomna",
+        name: "Коломна",
+        latitude: 55.0794,
+        longitude: 38.7783,
+        distanceKm: 115,
+        source: "live",
+      },
+    );
+
+    expect(client.requestJson).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: expect.stringContaining("/37.6173,55.7558;38.7783,55.0794?"),
+        provider: "osrm",
+        timeoutMs: 6000,
+      }),
+    );
   });
 });
 

@@ -110,6 +110,7 @@ export interface DestinationRecommendation {
   coordinates: Coordinates;
   distanceKm: number;
   estimatedDriveMinutes: number;
+  routingSource: RouteEstimate["source"];
   score: number;
   weatherScore: number;
   attractionsScore: number;

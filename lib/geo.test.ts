@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimateDriveMinutes, formatDuration, haversineKm } from "./geo";
+import { estimateDriveMinutes, estimateRoadDistanceKm, formatDuration, haversineKm } from "./geo";
 
 describe("haversineKm", () => {
   it("returns zero for identical coordinates", () => {
@@ -22,6 +22,7 @@ describe("haversineKm", () => {
 describe("travel time helpers", () => {
   it("estimates a positive drive time", () => {
     expect(estimateDriveMinutes(100)).toBe(108);
+    expect(estimateRoadDistanceKm(100)).toBe(122);
   });
 
   it("formats durations with and without hours", () => {

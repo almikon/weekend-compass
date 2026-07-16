@@ -51,6 +51,7 @@ npm run dev
 | --- | --- | --- |
 | `OPENTRIPMAP_API_KEY` | Необязательно | Доступ к реальным достопримечательностям OpenTripMap. Без ключа возвращаются fallback-рекомендации |
 | `APP_USER_AGENT` | Необязательно | Идентификатор приложения и контактный URL для внешних API. По умолчанию используется URL репозитория |
+| `ROUTING_API_BASE_URL` | Необязательно | OSRM-совместимый routing endpoint. Публичный default не имеет SLA; для production нужен собственный или контрактный endpoint |
 | `CANDIDATE_LIMIT` | Необязательно | Максимум кандидатов до загрузки погоды, по умолчанию 28 |
 | `CANDIDATE_MIN_POPULATION` | Необязательно | Минимальное население для live towns, по умолчанию 5 000 |
 | `CANDIDATE_GEOGRAPHIC_SECTORS` | Необязательно | Число секторов равномерного географического отбора, по умолчанию 8 |
@@ -87,9 +88,10 @@ npm run test:watch
 - `lib/weather-service.ts` — нормализованный прогноз, доступность дат, concurrency limit и cache.
 - `lib/ranking-service.ts`, `lib/ranking-config.ts` — чистый рейтинг и проверяемые веса формулы v1.
 - `lib/recommendation-explanation.ts` — текстовые причины и компромисс, отделённые от числового расчёта.
+- `lib/routing-service.ts` — ограничение параллельности, TTL-cache и контролируемая fallback-оценка маршрута.
 - `lib/request-context.ts`, `lib/logger.ts` — request ID и безопасные структурированные логи.
 - `lib/weather.ts` — погодный скоринг.
-- `lib/geo.ts` — расстояние и приблизительное время в пути.
+- `lib/geo.ts` — геометрическое расстояние и fallback-оценка дорожного расстояния/времени.
 - `lib/search.ts` — оркестрация и итоговый рейтинг.
 
 Документация Спринта 1:
@@ -104,22 +106,25 @@ npm run test:watch
 - [Итоги Спринта 4](docs/sprint-4-summary.md)
 - [Итоги Спринта 5](docs/sprint-5-summary.md)
 - [Итоги Спринта 6](docs/sprint-6-summary.md)
+- [Итоги Спринта 7](docs/sprint-7-summary.md)
 - [ADR 0002: прозрачный рейтинг v1](docs/adr/0002-transparent-ranking-v1.md)
+- [ADR 0003: OSRM и контролируемый fallback](docs/adr/0003-osrm-routing-fallback.md)
+- [Handoff после Спринта 7](docs/handoff-sprint-7.md)
 - [Handoff после Спринтов 1–5](docs/handoff-sprints-1-5.md)
 
 ## Внешние сервисы
 
-Приложение обращается к Open-Meteo Geocoding, Open-Meteo Forecast, публичному Overpass API и, при наличии ключа, OpenTripMap. Free Open-Meteo предназначен для некоммерческого использования и требует attribution. Публичный Overpass не имеет SLA. Актуальные endpoints, лимиты и лицензии зафиксированы в `docs/external-apis.md`.
+Приложение обращается к Open-Meteo Geocoding, Open-Meteo Forecast, публичным Overpass и OSRM API и, при наличии ключа, OpenTripMap. Free Open-Meteo предназначен для некоммерческого использования и требует attribution. Публичные Overpass и OSRM не имеют SLA. Актуальные endpoints, лимиты и лицензии зафиксированы в `docs/external-apis.md`.
 
 ## Ограничения MVP
 
-- Время в пути оценивается математически, без routing API.
+- Публичный OSRM endpoint предназначен для demo и не подходит как production-зависимость; при его сбое применяется явно отмеченная оценка.
 - Публичный Overpass может отвечать нестабильно.
-- Fallback-кандидаты подготовлены только для Москвы и Лондона.
+- Fallback-каталог разрежен для удалённых регионов.
 - Fallback-достопримечательности являются шаблонами, а не проверенными местами.
 - Нет БД, аккаунтов, rate limiting, CI/CD и production-мониторинга.
 - Перед коммерческим запуском необходимо выбрать подходящие тарифы и повторно проверить условия провайдеров.
 
 ## Текущий этап
 
-Спринты 1–6 завершены: настроен контроль качества, введены доменные границы, устойчивый HTTP-клиент, Candidate Generator, нормализованный Weather Service и прозрачный Ranking Service. Следующий этап — Спринт 7, интеграция дорожного routing API с контролируемой fallback-оценкой.
+Спринты 1–7 завершены: к предыдущим доменным сервисам добавлены реальные дорожные маршруты OSRM с ограничением нагрузки, кэшем и контролируемой fallback-оценкой. Следующий этап — Спринт 8, качественный Attractions Service с явным происхождением и частичными результатами.

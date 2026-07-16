@@ -1,0 +1,34 @@
+import { formatDuration } from "@/lib/geo";
+import { getAttractionsPresentation } from "@/lib/attractions-presentation";
+import type { Destination } from "@/lib/types";
+
+function weatherIcon(code: number | null) {
+  if (code === null) return "◇";
+  if (code <= 1) return "☀️";
+  if (code <= 3) return "⛅";
+  if (code >= 95) return "⛈️";
+  if (code >= 71 && code <= 77) return "🌨️";
+  if (code >= 51) return "🌧️";
+  return "🌫️";
+}
+
+export function DestinationCard({ destination, index }: { destination: Destination; index: number }) {
+  const attractions = getAttractionsPresentation(destination.attractionsStatus);
+  const approximateRoute = destination.routingSource === "estimate";
+  return <article className="destination-card" aria-labelledby={`destination-${destination.id}`}>
+    <div className="card-top"><div className="rank" aria-label={`Место ${index + 1}`}>{String(index + 1).padStart(2, "0")}</div><div><h3 id={`destination-${destination.id}`}>{destination.name}</h3><p>{destination.country}</p></div><div className="score" aria-label={`Итоговый рейтинг ${destination.score} из 100`}><strong>{destination.score}</strong><span>/100</span></div></div>
+    <div className="data-badges">
+      {destination.source === "fallback" && <span className="data-badge fallback-badge">Резервный список городов</span>}
+      {approximateRoute && <span className="data-badge estimate-badge">Маршрут приблизительный</span>}
+    </div>
+    <p className="summary">{destination.summary}</p>
+    <div className="recommendation-explanation"><h4>Почему рекомендуем</h4><div className="reasons">{destination.explanation.reasons.map((reason) => <span key={reason}>✓ {reason}</span>)}</div><p className="drawback"><b>Стоит учесть:</b> {destination.explanation.drawback}</p></div>
+    <div className="score-breakdown" aria-label="Состав рейтинга">
+      {([['Погода', destination.scoreBreakdown.weather, destination.scoreBreakdown.weighted.weather], ['Места', destination.scoreBreakdown.attractions, destination.scoreBreakdown.weighted.attractions], ['Дорога', destination.scoreBreakdown.travel, destination.scoreBreakdown.weighted.travel], ['Предпочтения', destination.scoreBreakdown.preference, destination.scoreBreakdown.weighted.preference]] as const).map(([label, raw, weighted]) => <div key={label}><span>{label}</span><b>{raw}/100</b><small>вклад {weighted}</small></div>)}
+    </div>
+    <div className="metrics"><div><span>{approximateRoute ? "Расстояние (оценка)" : "По дороге"}</span><b>≈ {destination.distanceKm} км</b></div><div><span>{approximateRoute ? "В пути (оценка)" : "В пути"}</span><b>≈ {formatDuration(destination.estimatedDriveMinutes)}</b></div><div><span>Погода</span><b>{destination.weatherScore}/100</b></div></div>
+    <div className="forecast" aria-label="Прогноз погоды">{destination.weather.map((day) => <div key={day.date}><span>{new Intl.DateTimeFormat("ru-RU", { weekday: "short" }).format(new Date(`${day.date}T12:00:00`))}</span><i aria-hidden="true">{weatherIcon(day.weatherCode)}</i><b>{day.maxTemperature === null ? "—" : `${day.maxTemperature > 0 ? "+" : ""}${day.maxTemperature}°`}</b><small>{day.rainProbability === null ? "нет данных" : `дождь ${day.rainProbability}%`}</small></div>)}</div>
+    <div className={`attractions ${destination.attractionsStatus}`}><h4>{attractions.title}</h4><small>{attractions.note}</small>{destination.attractions.slice(0, 3).map((item) => <span key={item.name}>• {item.name}</span>)}</div>
+    <a className="map-link" target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${destination.coordinates.latitude}&mlon=${destination.coordinates.longitude}#map=11/${destination.coordinates.latitude}/${destination.coordinates.longitude}`}>Открыть на карте ↗<span className="sr-only">: {destination.name}</span></a>
+  </article>;
+}

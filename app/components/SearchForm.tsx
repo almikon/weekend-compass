@@ -1,0 +1,63 @@
+"use client";
+
+import { useState } from "react";
+import { LocationCombobox } from "./LocationCombobox";
+import { TripSettings } from "./TripSettings";
+import { FORECAST_HORIZON_DAYS, validateSearchForm, type FormErrors, type SearchFormValues } from "../../lib/search-ui";
+import type { GeocodingResult, SearchRequest } from "../../lib/types";
+
+function isoDate(offset: number) {
+  const date = new Date();
+  date.setDate(date.getDate() + offset);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+interface Props { loading: boolean; onSubmit: (request: SearchRequest) => void; }
+
+export function SearchForm({ loading, onSubmit }: Props) {
+  const [values, setValues] = useState<SearchFormValues>({
+    origin: { latitude: 51.5074, longitude: -0.1278 }, originName: "London", radiusKm: 150,
+    dates: [isoDate(5), isoDate(6)], activity: "nature", minimumTemperature: 14, maximumRainProbability: 35,
+  });
+  const [errors, setErrors] = useState<FormErrors>({});
+  const [locating, setLocating] = useState(false);
+
+  function update<K extends keyof SearchFormValues>(key: K, value: SearchFormValues[K]) {
+    setValues((current) => ({ ...current, [key]: value }));
+    setErrors((current) => ({ ...current, origin: key === "originName" ? undefined : current.origin }));
+  }
+
+  function selectLocation(item: GeocodingResult) {
+    setValues((current) => ({ ...current, originName: [item.name, item.admin1, item.country].filter(Boolean).join(", "), origin: { latitude: item.latitude, longitude: item.longitude } }));
+    setErrors((current) => ({ ...current, origin: undefined }));
+  }
+
+  function geolocate() {
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition((position) => {
+      setValues((current) => ({ ...current, originName: "Моё местоположение", origin: { latitude: position.coords.latitude, longitude: position.coords.longitude } }));
+      setErrors((current) => ({ ...current, origin: undefined }));
+      setLocating(false);
+    }, () => {
+      setErrors((current) => ({ ...current, origin: "Браузер не предоставил доступ к геолокации. Выберите город вручную." }));
+      setLocating(false);
+    }, { enableHighAccuracy: false, timeout: 10000 });
+  }
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const nextErrors = validateSearchForm(values);
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length) {
+      requestAnimationFrame(() => document.querySelector<HTMLElement>("[aria-invalid='true'], .invalid input")?.focus());
+      return;
+    }
+    onSubmit({ origin: values.origin!, originName: values.originName, radiusKm: values.radiusKm, dates: values.dates, activity: values.activity, weatherPreferences: { minimumTemperature: values.minimumTemperature, maximumRainProbability: values.maximumRainProbability, maximumWindSpeed: 35 } });
+  }
+
+  return <form className="search-card" onSubmit={submit} noValidate>
+    <LocationCombobox value={values.originName} error={errors.origin} locating={locating} onChange={(value) => { setValues((current) => ({ ...current, originName: value, origin: null })); setErrors((current) => ({ ...current, origin: undefined })); }} onSelect={selectLocation} onGeolocate={geolocate}/>
+    <TripSettings radiusKm={values.radiusKm} dates={values.dates} activity={values.activity} minimumTemperature={values.minimumTemperature} maximumRainProbability={values.maximumRainProbability} minDate={isoDate(0)} maxDate={isoDate(FORECAST_HORIZON_DAYS - 1)} errors={errors} onRadiusChange={(value) => update("radiusKm", value)} onDatesChange={(value) => update("dates", value)} onActivityChange={(value) => update("activity", value)} onMinimumTemperatureChange={(value) => update("minimumTemperature", value)} onMaximumRainProbabilityChange={(value) => update("maximumRainProbability", value)}/>
+    <button className="submit wide" disabled={loading}>{loading ? "Сравниваем направления…" : "Найти направление →"}</button>
+  </form>;
+}

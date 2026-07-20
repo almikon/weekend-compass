@@ -11,6 +11,18 @@ import {
 import type { Destination, SearchRequest, SearchResponse } from "./types";
 import { createFallbackRouteEstimate } from "./routing-service";
 
+export interface SearchMeasurement {
+  candidatesFound: number;
+  candidatesDisplayed: number;
+  providerSuccessCount: number;
+  providerFailureCount: number;
+  fallbackCount: number;
+  fallbackKind?: "candidates" | "routing" | "places" | "mixed";
+  routingAvailable: boolean;
+  placesAvailable: boolean;
+  weatherAvailable: boolean;
+}
+
 const defaultProviders: RecommendationProviders = {
   candidates: candidateProvider,
   weather: weatherProvider,
@@ -21,11 +33,13 @@ const defaultProviders: RecommendationProviders = {
 export async function searchDestinations(
   request: SearchRequest,
   providers: RecommendationProviders = defaultProviders,
+  onMeasured?: (measurement: SearchMeasurement) => void,
 ): Promise<SearchResponse> {
   const warnings: string[] = [];
   const candidates = await providers.candidates.find(request.origin, request.radiusKm);
   if (!candidates.length) {
-    return { destinations: [], generatedAt: new Date().toISOString(), warnings: ["В заданном радиусе не найдено подходящих городов."] };
+    onMeasured?.({ candidatesFound: 0, candidatesDisplayed: 0, providerSuccessCount: 1, providerFailureCount: 0, fallbackCount: 0, routingAvailable: false, placesAvailable: false, weatherAvailable: false });
+    return { searchId: request.searchId, destinations: [], generatedAt: new Date().toISOString(), warnings: ["В заданном радиусе не найдено подходящих городов."] };
   }
   if (candidates.some((item) => item.source === "fallback")) {
     warnings.push("Сервис OpenStreetMap временно недоступен: использован встроенный список тестовых направлений.");
@@ -100,7 +114,25 @@ export async function searchDestinations(
     }),
   );
 
+  const weatherFailures = weatherSettled.filter((result) => result.status === "rejected").length;
+  const candidateFallback = candidates.some((candidate) => candidate.source === "fallback");
+  const routingFallbacks = destinations.filter((destination) => destination.routingSource === "estimate").length;
+  const placesFallbacks = destinations.filter((destination) => destination.attractionsStatus !== "live").length;
+  const fallbackKinds = [candidateFallback, routingFallbacks > 0, placesFallbacks > 0].filter(Boolean).length;
+  onMeasured?.({
+    candidatesFound: candidates.length,
+    candidatesDisplayed: destinations.length,
+    providerSuccessCount: 1 + (weatherSettled.length - weatherFailures) + destinations.filter((destination) => destination.routingSource === "routing-provider").length + destinations.filter((destination) => destination.attractionsStatus === "live").length,
+    providerFailureCount: weatherFailures + routingFallbacks + placesFallbacks + (candidateFallback ? 1 : 0),
+    fallbackCount: routingFallbacks + placesFallbacks + (candidateFallback ? 1 : 0),
+    fallbackKind: fallbackKinds > 1 ? "mixed" : candidateFallback ? "candidates" : routingFallbacks ? "routing" : placesFallbacks ? "places" : undefined,
+    routingAvailable: destinations.some((destination) => destination.routingSource === "routing-provider"),
+    placesAvailable: destinations.some((destination) => destination.attractionsStatus === "live"),
+    weatherAvailable: scored.length > 0,
+  });
+
   return {
+    searchId: request.searchId,
     destinations: destinations.sort((a, b) => b.score - a.score),
     generatedAt: new Date().toISOString(),
     warnings: [

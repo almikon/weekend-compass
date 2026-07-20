@@ -6,6 +6,8 @@ const now = new Date("2026-07-16T12:00:00Z");
 
 function request(dates: string[]) {
   return {
+    searchId: "00000000-0000-4000-8000-000000000002",
+    anonymousSessionId: "00000000-0000-4000-8000-000000000001",
     origin: { latitude: 55.7558, longitude: 37.6173 },
     originName: "Москва",
     radiusKm: 200,

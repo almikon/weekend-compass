@@ -5,6 +5,7 @@ import { LocationCombobox } from "./LocationCombobox";
 import { TripSettings } from "./TripSettings";
 import { FORECAST_HORIZON_DAYS, validateSearchForm, type FormErrors, type SearchFormValues } from "../../lib/search-ui";
 import type { GeocodingResult, SearchRequest } from "../../lib/types";
+import { createSearchIdentity } from "../../lib/client-analytics";
 
 function isoDate(offset: number) {
   const date = new Date();
@@ -52,7 +53,7 @@ export function SearchForm({ loading, onSubmit }: Props) {
       requestAnimationFrame(() => document.querySelector<HTMLElement>("[aria-invalid='true'], .invalid input")?.focus());
       return;
     }
-    onSubmit({ origin: values.origin!, originName: values.originName, radiusKm: values.radiusKm, dates: values.dates, activity: values.activity, weatherPreferences: { minimumTemperature: values.minimumTemperature, maximumRainProbability: values.maximumRainProbability, maximumWindSpeed: 35 } });
+    onSubmit({ ...createSearchIdentity(), origin: values.origin!, originName: values.originName, radiusKm: values.radiusKm, dates: values.dates, activity: values.activity, weatherPreferences: { minimumTemperature: values.minimumTemperature, maximumRainProbability: values.maximumRainProbability, maximumWindSpeed: 35 } });
   }
 
   return <form className="search-card" onSubmit={submit} noValidate>

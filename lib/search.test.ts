@@ -4,6 +4,8 @@ import { searchDestinations } from "./search";
 import type { SearchRequest } from "./types";
 
 const request: SearchRequest = {
+  searchId: "00000000-0000-4000-8000-000000000002",
+  anonymousSessionId: "00000000-0000-4000-8000-000000000001",
   origin: { latitude: 55.7558, longitude: 37.6173 },
   radiusKm: 200,
   dates: ["2026-07-18"],
@@ -65,6 +67,7 @@ describe("searchDestinations", () => {
 
     const response = await searchDestinations(request, providers);
 
+    expect(response.searchId).toBe(request.searchId);
     expect(response.destinations).toHaveLength(1);
     expect(response.destinations[0]).toMatchObject({
       id: "kolomna",
@@ -150,8 +153,15 @@ describe("searchDestinations", () => {
       },
     };
 
-    const response = await searchDestinations(request, providers);
+    const measured = vi.fn();
+    const response = await searchDestinations(request, providers, measured);
 
     expect(response.destinations.map((item) => item.id)).toEqual(["success"]);
+    expect(measured).toHaveBeenCalledWith(expect.objectContaining({
+      candidatesFound: 2,
+      candidatesDisplayed: 1,
+      providerFailureCount: expect.any(Number),
+      weatherAvailable: true,
+    }));
   });
 });

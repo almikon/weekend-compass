@@ -25,6 +25,7 @@ describe("search form validation", () => {
 });
 
 describe("result view logic", () => {
+  const responseBase = { searchId: "00000000-0000-4000-8000-000000000002", warnings: [], generatedAt: "" };
   const items = [destination("A", 80, 200, 100), destination("B", 90, 100, 180, "estimate"), destination("C", 70, 150, 60, "routing-provider", false)];
   it("sorts deterministically without mutating the API response", () => {
     expect(selectDestinations(items, { sort: "score", requireForecast: false, requireLiveRoute: false }).map((item) => item.id)).toEqual(["B", "A", "C"]);
@@ -36,9 +37,9 @@ describe("result view logic", () => {
     expect(selectDestinations(items, { sort: "score", requireForecast: true, requireLiveRoute: true }).map((item) => item.id)).toEqual(["A"]);
   });
   it("classifies full, partial, fallback and empty responses", () => {
-    expect(getSearchPhase({ destinations: [], warnings: [], generatedAt: "" })).toBe("empty");
-    expect(getSearchPhase({ destinations: [items[0]], warnings: [], generatedAt: "" })).toBe("success");
-    expect(getSearchPhase({ destinations: [items[1]], warnings: [], generatedAt: "" })).toBe("partial");
-    expect(getSearchPhase({ destinations: [{ ...items[0], source: "fallback" }], warnings: [], generatedAt: "" })).toBe("fallback");
+    expect(getSearchPhase({ ...responseBase, destinations: [] })).toBe("empty");
+    expect(getSearchPhase({ ...responseBase, destinations: [items[0]] })).toBe("success");
+    expect(getSearchPhase({ ...responseBase, destinations: [items[1]] })).toBe("partial");
+    expect(getSearchPhase({ ...responseBase, destinations: [{ ...items[0], source: "fallback" }] })).toBe("fallback");
   });
 });

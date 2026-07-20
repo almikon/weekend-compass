@@ -2,6 +2,7 @@ import { formatDuration } from "@/lib/geo";
 import { getAttractionsPresentation } from "@/lib/attractions-presentation";
 import { buildOpenStreetMapRouteUrl } from "@/lib/map-comparison";
 import type { Coordinates, Destination } from "@/lib/types";
+import { trackClientEvent } from "@/lib/client-analytics";
 
 function weatherIcon(code: number | null) {
   if (code === null) return "◇";
@@ -13,7 +14,8 @@ function weatherIcon(code: number | null) {
   return "🌫️";
 }
 
-export function DestinationCard({ origin, destination, index, selected, onSelect }: {
+export function DestinationCard({ searchId, origin, destination, index, selected, onSelect }: {
+  searchId: string;
   origin?: Coordinates;
   destination: Destination;
   index: number;
@@ -43,7 +45,10 @@ export function DestinationCard({ origin, destination, index, selected, onSelect
     <div className={`attractions ${destination.attractionsStatus}`}><h4>{attractions.title}</h4><small>{attractions.note}</small>{destination.attractions.slice(0, 3).map((item) => <span key={item.name}>• {item.name}</span>)}</div>
     <div className="card-actions">
       <button className="map-select" type="button" aria-pressed={selected} onClick={() => onSelect(destination.id)}>{selected ? "Выбрано на карте" : "Выбрать на карте"}</button>
-      {origin && <a className="map-link" target="_blank" rel="noreferrer" href={buildOpenStreetMapRouteUrl(origin, destination.coordinates)}>Открыть маршрут ↗<span className="sr-only">: {destination.name}</span></a>}
+      {origin && <a className="map-link" target="_blank" rel="noreferrer" onClick={() => {
+        trackClientEvent({ eventName: "destination_opened", searchId, destinationId: destination.id });
+        trackClientEvent({ eventName: "route_opened", searchId, destinationId: destination.id });
+      }} href={buildOpenStreetMapRouteUrl(origin, destination.coordinates)}>Открыть маршрут ↗<span className="sr-only">: {destination.name}</span></a>}
     </div>
   </article>;
 }

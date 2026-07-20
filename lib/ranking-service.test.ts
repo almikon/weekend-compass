@@ -10,6 +10,8 @@ import {
 import type { Attraction, DailyWeather, SearchRequest } from "./types";
 
 const request: SearchRequest = {
+  searchId: "00000000-0000-4000-8000-000000000002",
+  anonymousSessionId: "00000000-0000-4000-8000-000000000001",
   origin: { latitude: 55.75, longitude: 37.62 },
   radiusKm: 200,
   dates: ["2026-07-18"],

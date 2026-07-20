@@ -8,6 +8,8 @@ export interface Coordinates {
 }
 
 export interface SearchRequest {
+  searchId: string;
+  anonymousSessionId: string;
   origin: Coordinates;
   originName?: string;
   radiusKm: number;
@@ -140,6 +142,7 @@ export type DailyWeather = DailyForecast;
 export type Destination = DestinationRecommendation;
 
 export interface SearchResponse {
+  searchId: string;
   destinations: DestinationRecommendation[];
   generatedAt: string;
   warnings: string[];

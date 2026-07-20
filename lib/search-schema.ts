@@ -17,6 +17,8 @@ export function createSearchRequestSchema(now = new Date()) {
 
   return z
     .object({
+      searchId: z.string().uuid(),
+      anonymousSessionId: z.string().uuid(),
       origin: z.object({
         latitude: z.number().finite().min(-90).max(90),
         longitude: z.number().finite().min(-180).max(180),

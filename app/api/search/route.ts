@@ -4,12 +4,18 @@ import { logServer } from "@/lib/logger";
 import { getOrCreateRequestId, withRequestContext } from "@/lib/request-context";
 import { parseSearchRequest } from "@/lib/search-schema";
 import { searchDestinations } from "@/lib/search";
+import type { SearchMeasurement } from "@/lib/search";
+import type { SearchRequest } from "@/lib/types";
+import { ANALYTICS_SCHEMA_VERSION, radiusBand } from "@/lib/analytics-events";
+import { safeTrack } from "@/lib/analytics";
 
 export async function POST(request: Request) {
   const requestId = getOrCreateRequestId(request);
   return withRequestContext(
     requestId,
     async () => {
+      const startedAt = Date.now();
+      let payload: SearchRequest | undefined;
       try {
         let body: unknown;
         try {
@@ -17,8 +23,35 @@ export async function POST(request: Request) {
         } catch (error) {
           throw new InputValidationError("Тело запроса должно содержать корректный JSON", [], { cause: error });
         }
-        const payload = parseSearchRequest(body);
-        const response = NextResponse.json(await searchDestinations(payload));
+        payload = parseSearchRequest(body);
+        safeTrack({
+          eventName: "search_started",
+          schemaVersion: ANALYTICS_SCHEMA_VERSION,
+          occurredAt: new Date().toISOString(),
+          anonymousSessionId: payload.anonymousSessionId,
+          searchId: payload.searchId,
+          requestId,
+          radiusBand: radiusBand(payload.radiusKm),
+          tripLengthBand: String(payload.dates.length) as "1" | "2" | "3",
+        });
+        let measurement: SearchMeasurement | undefined;
+        const result = await searchDestinations(payload, undefined, (value) => { measurement = value; });
+        const outcome = measurement ?? {
+          candidatesFound: 0, candidatesDisplayed: result.destinations.length,
+          providerSuccessCount: 0, providerFailureCount: 0, fallbackCount: 0,
+          routingAvailable: false, placesAvailable: false, weatherAvailable: false,
+        };
+        safeTrack({
+          eventName: result.destinations.length ? "search_completed" : "search_empty",
+          schemaVersion: ANALYTICS_SCHEMA_VERSION,
+          occurredAt: new Date().toISOString(),
+          anonymousSessionId: payload.anonymousSessionId,
+          searchId: payload.searchId,
+          requestId,
+          durationMs: Date.now() - startedAt,
+          ...outcome,
+        });
+        const response = NextResponse.json(result);
         response.headers.set("x-request-id", requestId);
         return response;
       } catch (error) {
@@ -32,6 +65,17 @@ export async function POST(request: Request) {
         }
         logServer("error", "search_request_failed", {
           errorName: error instanceof Error ? error.name : "UnknownError",
+          searchId: payload?.searchId,
+        });
+        if (payload) safeTrack({
+          eventName: "search_failed",
+          schemaVersion: ANALYTICS_SCHEMA_VERSION,
+          occurredAt: new Date().toISOString(),
+          anonymousSessionId: payload.anonymousSessionId,
+          searchId: payload.searchId,
+          requestId,
+          durationMs: Date.now() - startedAt,
+          failureStage: "recommendation",
         });
         const response = NextResponse.json(
           { error: "Не удалось подобрать направления", requestId },

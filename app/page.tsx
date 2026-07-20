@@ -6,9 +6,11 @@ import { SearchStatus } from "./components/SearchStatus";
 import { ResultsToolbar } from "./components/ResultsToolbar";
 import { ResultsList } from "./components/ResultsList";
 import { MapComparison } from "./components/MapComparison";
+import { RecommendationFeedback } from "./components/RecommendationFeedback";
 import { getSearchPhase, selectDestinations, type ResultViewOptions, type SearchPhase } from "@/lib/search-ui";
 import { selectedDestinationId as resolveSelectedDestinationId } from "@/lib/map-comparison";
 import type { SearchRequest, SearchResponse } from "@/lib/types";
+import { trackClientEvent } from "@/lib/client-analytics";
 
 export default function Home() {
   const [phase, setPhase] = useState<SearchPhase>("initial");
@@ -27,8 +29,9 @@ export default function Home() {
 
   const selectDestination = useCallback((id: string, focusCard = false) => {
     setSelectedDestinationId(id);
+    if (successfulRequest) trackClientEvent({ eventName: "destination_selected", searchId: successfulRequest.searchId, destinationId: id });
     if (focusCard) requestAnimationFrame(() => document.getElementById(`destination-card-${id}`)?.focus());
-  }, []);
+  }, [successfulRequest]);
 
   async function submit(request: SearchRequest) {
     requestRef.current?.controller.abort();
@@ -76,7 +79,8 @@ export default function Home() {
         selectedId={effectiveSelectedDestinationId}
         onSelect={selectDestination}
       />}
-      <ResultsList origin={successfulRequest?.origin} destinations={visibleDestinations} selectedId={effectiveSelectedDestinationId} onSelect={selectDestination}/>
+      <ResultsList searchId={response.searchId} origin={successfulRequest?.origin} destinations={visibleDestinations} selectedId={effectiveSelectedDestinationId} onSelect={selectDestination}/>
+      <RecommendationFeedback searchId={response.searchId}/>
     </section>}
     <footer>Weekend Compass · MVP · Прогноз Open‑Meteo, геоданные OpenStreetMap, маршруты OSRM</footer>
   </main>;

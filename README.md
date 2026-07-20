@@ -128,6 +128,19 @@ npm run test:watch
 - [Handoff после Спринта 7](docs/handoff-sprint-7.md)
 - [Handoff после Спринтов 1–5](docs/handoff-sprints-1-5.md)
 
+## Product analytics
+
+Sprint 11 adds privacy-minimized funnel analytics. Each search receives a random
+`searchId`, distinct from diagnostic `requestId`, and browser actions retain that
+ID through route opening and feedback. Events are disabled in preview/local
+environments unless explicitly enabled with `ANALYTICS_ENABLED=true`.
+
+The temporary backend is a bounded process-local buffer (5,000 events, rolling 24
+hours), so it is intentionally best-effort and not a durable database. Inspect the
+reproducible aggregate with `GET /api/analytics/summary`. See
+[`docs/analytics-events.md`](docs/analytics-events.md) and
+[`docs/sprint-11-summary.md`](docs/sprint-11-summary.md).
+
 ## Внешние сервисы
 
 Приложение обращается к Open-Meteo Geocoding, Open-Meteo Forecast, публичным Overpass и OSRM API, OpenFreeMap после явного открытия карты и, при наличии ключа, OpenTripMap. Free Open-Meteo предназначен для некоммерческого использования и требует attribution. Публичные OpenFreeMap, Overpass и OSRM не имеют SLA. Актуальные endpoints, лимиты и лицензии зафиксированы в `docs/external-apis.md`.

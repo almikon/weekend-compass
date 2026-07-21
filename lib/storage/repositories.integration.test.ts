@@ -1,0 +1,118 @@
+import { randomUUID } from "node:crypto";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { count, eq } from "drizzle-orm";
+import { Pool } from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { AnalyticsEvent } from "../analytics-events";
+import type { Destination, SearchRequest, SearchResponse } from "../types";
+import { analyticsEvents, recommendationFeedback, searchActions, searchResults, searches } from "./schema";
+import * as schema from "./schema";
+import { DrizzleAnalyticsEventRepository, DrizzleRetentionRepository, DrizzleSearchRepository } from "./repositories";
+
+const url = process.env.DATABASE_TEST_URL;
+const integration = describe.skipIf(!url);
+
+function request(searchId = randomUUID()): SearchRequest {
+  return {
+    searchId,
+    anonymousSessionId: randomUUID(),
+    origin: { latitude: 55.75, longitude: 37.62 },
+    originName: "must-not-be-stored",
+    radiusKm: 200,
+    dates: ["2026-07-25", "2026-07-26"],
+    activity: "nature",
+    weatherPreferences: { minimumTemperature: 10, maximumRainProbability: 40, maximumWindSpeed: 30 },
+  };
+}
+
+function destination(id = "city-1"): Destination {
+  return {
+    id, name: "Тестовый город", country: "RU", coordinates: { latitude: 1, longitude: 2 }, distanceKm: 123,
+    estimatedDriveMinutes: 90, routingSource: "routing-provider", score: 80, weatherScore: 80, attractionsScore: 70,
+    travelScore: 75, preferenceScore: 85,
+    scoreBreakdown: { weather: 80, attractions: 70, travel: 75, preference: 85, weights: { weather: 0.4, attractions: 0.2, travel: 0.2, preference: 0.2 }, weighted: { weather: 32, attractions: 14, travel: 15, preference: 17 }, total: 80 },
+    weather: [], attractions: [], attractionsStatus: "live", source: "live", summary: "test",
+    explanation: { summary: "test", reasons: ["test"], drawback: "test" },
+  };
+}
+
+function response(searchId: string, destinations = [destination()]): SearchResponse {
+  return { searchId, destinations, generatedAt: new Date().toISOString(), warnings: [] };
+}
+
+function routeEvent(search: SearchRequest, eventId = randomUUID()): AnalyticsEvent {
+  return { eventId, schemaVersion: 2, eventName: "route_opened", occurredAt: new Date().toISOString(), anonymousSessionId: search.anonymousSessionId, searchId: search.searchId, destinationId: "city-1" };
+}
+
+integration("PostgreSQL repositories", () => {
+  let pool: Pool;
+  let db: ReturnType<typeof drizzle<typeof schema>>;
+  let searchRepository: DrizzleSearchRepository;
+  let analyticsRepository: DrizzleAnalyticsEventRepository;
+  let retentionRepository: DrizzleRetentionRepository;
+
+  beforeAll(async () => {
+    const parsed = new URL(url!);
+    if (!parsed.pathname.endsWith("_test")) throw new Error("DATABASE_TEST_URL must target a database whose name ends with _test");
+    pool = new Pool({ connectionString: url });
+    await pool.query("drop schema if exists public cascade; create schema public");
+    db = drizzle(pool, { schema });
+    await migrate(db, { migrationsFolder: "drizzle" });
+    searchRepository = new DrizzleSearchRepository(db);
+    analyticsRepository = new DrizzleAnalyticsEventRepository(db);
+    retentionRepository = new DrizzleRetentionRepository(db);
+  }, 30_000);
+
+  afterAll(async () => pool?.end());
+
+  it("applies migrations to an empty PostgreSQL database", async () => {
+    const result = await pool.query("select to_regclass('public.searches') as searches, to_regclass('public.analytics_events') as events");
+    expect(result.rows[0]).toEqual({ searches: "searches", events: "analytics_events" });
+  });
+
+  it("stores a privacy-minimized search and ordered results", async () => {
+    const input = request();
+    await searchRepository.saveCompletedSearch(input, response(input.searchId));
+    const stored = await db.select().from(searches).where(eq(searches.searchId, input.searchId));
+    const results = await db.select().from(searchResults).where(eq(searchResults.searchId, input.searchId));
+    expect(stored[0]).toMatchObject({ status: "completed", radiusBand: "100-249", tripLengthBand: "2", activity: "nature" });
+    expect(results[0]).toMatchObject({ destinationId: "city-1", rank: 1, distanceBand: "100-249" });
+    expect(JSON.stringify({ stored, results })).not.toContain("must-not-be-stored");
+    expect(JSON.stringify({ stored, results })).not.toContain("55.75");
+  });
+
+  it("records route opening and feedback idempotently", async () => {
+    const input = request();
+    await searchRepository.saveCompletedSearch(input, response(input.searchId));
+    const event = routeEvent(input);
+    await analyticsRepository.record(event);
+    await analyticsRepository.record(event);
+    const feedback: AnalyticsEvent = { eventId: randomUUID(), schemaVersion: 2, eventName: "recommendation_feedback_submitted", occurredAt: new Date().toISOString(), anonymousSessionId: input.anonymousSessionId, searchId: input.searchId, feedbackValue: "helpful", feedbackReason: "relevant" };
+    await analyticsRepository.record(feedback);
+    await analyticsRepository.record(feedback);
+    expect((await db.select({ value: count() }).from(analyticsEvents).where(eq(analyticsEvents.eventId, event.eventId)))[0].value).toBe(1);
+    expect((await db.select({ value: count() }).from(searchActions).where(eq(searchActions.eventId, event.eventId)))[0].value).toBe(1);
+    expect((await db.select({ value: count() }).from(recommendationFeedback).where(eq(recommendationFeedback.searchId, input.searchId)))[0].value).toBe(1);
+  });
+
+  it("rolls back the search when result constraints fail", async () => {
+    const input = request();
+    await expect(searchRepository.saveCompletedSearch(input, response(input.searchId, [destination("duplicate"), destination("duplicate")]))).rejects.toThrow();
+    expect(await db.select().from(searches).where(eq(searches.searchId, input.searchId))).toHaveLength(0);
+  });
+
+  it("reports dry-run and deletes expired searches with explicit cascades", async () => {
+    const input = request();
+    await searchRepository.saveCompletedSearch(input, response(input.searchId));
+    const event = routeEvent(input);
+    await analyticsRepository.record(event);
+    await db.update(searches).set({ expiresAt: new Date("2000-01-01T00:00:00Z") }).where(eq(searches.searchId, input.searchId));
+    const dryRun = await retentionRepository.cleanup({ cutoff: new Date(), batchSize: 10, dryRun: true });
+    expect(dryRun.matched).toBeGreaterThanOrEqual(1);
+    expect(await db.select().from(searchActions).where(eq(searchActions.eventId, event.eventId))).toHaveLength(1);
+    const deleted = await retentionRepository.cleanup({ cutoff: new Date(), batchSize: 10, dryRun: false });
+    expect(deleted.deleted).toBeGreaterThanOrEqual(1);
+    expect(await db.select().from(searchActions).where(eq(searchActions.eventId, event.eventId))).toHaveLength(0);
+  });
+});

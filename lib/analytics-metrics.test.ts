@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { calculateAnalyticsMetrics } from "./analytics-metrics";
 import type { AnalyticsEvent } from "./analytics-events";
 
-const common = { schemaVersion: 1 as const, occurredAt: "2026-07-20T10:00:00.000Z", anonymousSessionId: "00000000-0000-4000-8000-000000000001" };
+const common = { eventId: "00000000-0000-4000-8000-000000000003", schemaVersion: 2 as const, occurredAt: "2026-07-20T10:00:00.000Z", anonymousSessionId: "00000000-0000-4000-8000-000000000001" };
 const outcome = { durationMs: 120, candidatesFound: 3, candidatesDisplayed: 2, providerSuccessCount: 4, providerFailureCount: 1, fallbackCount: 1, fallbackKind: "routing" as const, routingAvailable: false, placesAvailable: true, weatherAvailable: true };
 
 describe("calculateAnalyticsMetrics", () => {

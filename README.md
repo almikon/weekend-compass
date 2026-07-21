@@ -57,6 +57,12 @@ npm run dev
 | `CANDIDATE_LIMIT` | Необязательно | Максимум кандидатов до загрузки погоды, по умолчанию 28 |
 | `CANDIDATE_MIN_POPULATION` | Необязательно | Минимальное население для live towns, по умолчанию 5 000 |
 | `CANDIDATE_GEOGRAPHIC_SECTORS` | Необязательно | Число секторов равномерного географического отбора, по умолчанию 8 |
+| `DATABASE_URL` | Для постоянного хранения | PostgreSQL connection URL; только server-side secret |
+| `DATABASE_TEST_URL` | Для integration-тестов | URL отдельной БД с именем, заканчивающимся на `_test` |
+| `DATABASE_POOL_MAX` | Необязательно | Максимум соединений process-local pool, по умолчанию 10 |
+| `DATABASE_SSL` | Необязательно | Включить проверяемый TLS для PostgreSQL |
+| `DATA_RETENTION_DAYS` | Необязательно | Retention поисков и событий, по умолчанию 90 дней |
+| `DATA_RETENTION_BATCH_SIZE` | Необязательно | Размер порции cleanup, по умолчанию 500 |
 
 Секрет хранится только в `.env.local`. Файл игнорируется Git и не должен попадать в логи или клиентский bundle.
 
@@ -120,11 +126,15 @@ npm run test:watch
 - [Итоги Спринта 8](docs/sprint-8-summary.md)
 - [Итоги Спринта 9](docs/sprint-9-summary.md)
 - [Итоги Спринта 10](docs/sprint-10-summary.md)
+- [Итоги Спринта 11](docs/sprint-11-summary.md)
+- [Итоги Спринта 12](docs/sprint-12-summary.md)
 - [ADR 0002: прозрачный рейтинг v1](docs/adr/0002-transparent-ranking-v1.md)
 - [ADR 0003: OSRM и контролируемый fallback](docs/adr/0003-osrm-routing-fallback.md)
 - [ADR 0004: доменная модель и происхождение мест](docs/adr/0004-attractions-domain-status.md)
 - [ADR 0005: состояния клиентского поиска](docs/adr/0005-client-search-state.md)
 - [ADR 0006: MapLibre и OpenFreeMap](docs/adr/0006-maplibre-openfreemap.md)
+- [ADR 0007: Drizzle и PostgreSQL](docs/adr/0007-drizzle-postgresql.md)
+- [PostgreSQL: схема и эксплуатация](docs/database.md)
 - [Handoff после Спринта 7](docs/handoff-sprint-7.md)
 - [Handoff после Спринтов 1–5](docs/handoff-sprints-1-5.md)
 
@@ -135,11 +145,25 @@ Sprint 11 adds privacy-minimized funnel analytics. Each search receives a random
 ID through route opening and feedback. Events are disabled in preview/local
 environments unless explicitly enabled with `ANALYTICS_ENABLED=true`.
 
-The temporary backend is a bounded process-local buffer (5,000 events, rolling 24
-hours), so it is intentionally best-effort and not a durable database. Inspect the
-reproducible aggregate with `GET /api/analytics/summary`. See
+With `DATABASE_URL`, analytics and privacy-minimized search history are stored in
+PostgreSQL. Without it, analytics falls back to the bounded process-local buffer
+(5,000 events, rolling 24 hours). Inspect the reproducible aggregate with `GET /api/analytics/summary`. See
 [`docs/analytics-events.md`](docs/analytics-events.md) and
 [`docs/sprint-11-summary.md`](docs/sprint-11-summary.md).
+
+## PostgreSQL для локальной разработки
+
+```bash
+docker compose up -d postgres
+npm run db:migrate
+npm run test:integration
+```
+
+Compose создаёт постоянную локальную БД `weekend_compass` и отдельную
+`weekend_compass_test`; healthcheck ждёт `pg_isready`. Миграции находятся в
+`drizzle/`. Проверка очистки без удаления: `npm run db:cleanup -- --dry-run`;
+одна порция удаления: `npm run db:cleanup`. Подробности, восстановление и
+troubleshooting: [`docs/database.md`](docs/database.md).
 
 ## Внешние сервисы
 
@@ -152,11 +176,11 @@ reproducible aggregate with `GET /api/analytics/summary`. See
 - Публичный Overpass может отвечать нестабильно.
 - Fallback-каталог разрежен для удалённых регионов.
 - Без OpenTripMap приложение показывает общие идеи с явной маркировкой; они не участвуют в интерфейсе как проверенные реальные места.
-- Нет БД, аккаунтов, rate limiting, CI/CD и production-мониторинга.
+- Нет аккаунтов, rate limiting, CI/CD и production-мониторинга; production PostgreSQL provider ещё не выбран.
 - Перед коммерческим запуском необходимо выбрать подходящие тарифы и повторно проверить условия провайдеров.
 
 ## Текущий этап
 
-Спринты 1–10 завершены. Основной сценарий декомпозирован, управляется с клавиатуры и показывает `initial`, `loading`, `success`, `partial`, `empty`, `error` и `fallback`. Клиентская валидация дополняет, но не заменяет серверную Zod-схему. Выдачу можно сортировать и фильтровать; карточки раскрывают breakdown рейтинга и явно отмечают оценочные данные. Опциональная карта показывает старт и максимум восемь видимых рекомендаций, синхронизирует выбор по стабильному id и не мешает работе списка при ошибке загрузки.
+Спринты 1–12 завершены. Основной сценарий декомпозирован, управляется с клавиатуры и показывает `initial`, `loading`, `success`, `partial`, `empty`, `error` и `fallback`. PostgreSQL хранит минимизированные поиски, результаты и события через repository-интерфейсы; его сбой не меняет успешный пользовательский ответ.
 
 UI проверен на ширинах 320, 480, 768 px и desktop. Тесты критического сценария проверяют ARIA-разметку и live-регионы без отдельного DOM-фреймворка; чистые контроллеры combobox и выдачи тестируются напрямую в Vitest.

@@ -21,7 +21,8 @@
 | R-15 | Средний | Нет CI и зафиксированной поддерживаемой версии Node.js | Разные окружения дают разные результаты | Спринт 18; раньше добавить `.nvmrc`/`engines` после выбора runtime деплоя |
 | R-16 | Снижен | Публичный OpenFreeMap бесплатен, не имеет SLA и может изменить условия или прекратить работу; MapLibre chunk весит 1 011,7 KiB raw / 269,3 KiB gzip | Карта может не загрузиться или ухудшить мобильные метрики при ранней загрузке | Спринт 10: карта opt-in и dynamic import, есть error/unsupported/retry, список независим, style URL заменяем; до production выбрать контрактный provider или self-hosting и задать bundle budget |
 
-| R-17 | Средний | Временное хранилище аналитики находится в памяти процесса | События теряются при рестарте и агрегаты расходятся между serverless-инстансами | Sprint 11: bounded 24-hour/5,000-event buffer and explicit limitation; Sprint 12: migrate the sink port to PostgreSQL with retention cleanup |
+| R-17 | Снижен | PostgreSQL sink реализован, но при отсутствующем `DATABASE_URL` используется временный in-memory fallback | В неправильно настроенном окружении события теряются при рестарте | Sprint 12: миграции, durable sink, retention cleanup; health/monitoring конфигурации усилить в Спринте 19 |
+| R-18 | Высокий | Production PostgreSQL provider и проверенный restore ещё не выбраны | Потеря данных или длительный RTO при аварии | Перед production выбрать managed provider с PITR, настроить ежедневный backup и ежеквартальный restore-test по `docs/database.md` |
 
 ## Правила пересмотра
 

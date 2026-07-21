@@ -1,8 +1,9 @@
 import { z } from "zod";
 
-export const ANALYTICS_SCHEMA_VERSION = 1 as const;
+export const ANALYTICS_SCHEMA_VERSION = 2 as const;
 
 const common = {
+  eventId: z.string().uuid(),
   schemaVersion: z.literal(ANALYTICS_SCHEMA_VERSION),
   occurredAt: z.string().datetime({ offset: true }),
   anonymousSessionId: z.string().uuid(),

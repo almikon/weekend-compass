@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { InputValidationError } from "@/lib/errors";
 import { logServer } from "@/lib/logger";
 import { getOrCreateRequestId, withRequestContext } from "@/lib/request-context";
@@ -8,6 +8,7 @@ import type { SearchMeasurement } from "@/lib/search";
 import type { SearchRequest } from "@/lib/types";
 import { ANALYTICS_SCHEMA_VERSION, radiusBand } from "@/lib/analytics-events";
 import { safeTrack } from "@/lib/analytics";
+import { persistCompletedSearch } from "@/lib/storage";
 
 export async function POST(request: Request) {
   const requestId = getOrCreateRequestId(request);
@@ -25,6 +26,7 @@ export async function POST(request: Request) {
         }
         payload = parseSearchRequest(body);
         safeTrack({
+          eventId: crypto.randomUUID(),
           eventName: "search_started",
           schemaVersion: ANALYTICS_SCHEMA_VERSION,
           occurredAt: new Date().toISOString(),
@@ -42,6 +44,7 @@ export async function POST(request: Request) {
           routingAvailable: false, placesAvailable: false, weatherAvailable: false,
         };
         safeTrack({
+          eventId: crypto.randomUUID(),
           eventName: result.destinations.length ? "search_completed" : "search_empty",
           schemaVersion: ANALYTICS_SCHEMA_VERSION,
           occurredAt: new Date().toISOString(),
@@ -51,6 +54,7 @@ export async function POST(request: Request) {
           durationMs: Date.now() - startedAt,
           ...outcome,
         });
+        after(() => persistCompletedSearch(payload!, result));
         const response = NextResponse.json(result);
         response.headers.set("x-request-id", requestId);
         return response;
@@ -68,6 +72,7 @@ export async function POST(request: Request) {
           searchId: payload?.searchId,
         });
         if (payload) safeTrack({
+          eventId: crypto.randomUUID(),
           eventName: "search_failed",
           schemaVersion: ANALYTICS_SCHEMA_VERSION,
           occurredAt: new Date().toISOString(),

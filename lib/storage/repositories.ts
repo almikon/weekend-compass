@@ -1,0 +1,189 @@
+import { and, count, eq, inArray, lt, sql } from "drizzle-orm";
+import type { AnalyticsEvent } from "../analytics-events";
+import { calculateAnalyticsMetrics, type AnalyticsMetrics } from "../analytics-metrics";
+import { radiusBand } from "../analytics-events";
+import type { Destination, SearchRequest, SearchResponse } from "../types";
+import type {
+  AnalyticsEventRepository,
+  RetentionCleanupOptions,
+  RetentionCleanupResult,
+  RetentionRepository,
+  SearchRepository,
+} from "./contracts";
+import type { AppDatabase } from "./client";
+import { analyticsEvents, recommendationFeedback, searchActions, searchResults, searches } from "./schema";
+
+const DAY_MS = 24 * 60 * 60 * 1_000;
+
+function retentionDays(): number {
+  const value = Number(process.env.DATA_RETENTION_DAYS ?? 90);
+  return Number.isInteger(value) && value >= 1 && value <= 3650 ? value : 90;
+}
+
+function expiresAt(base: Date): Date {
+  return new Date(base.getTime() + retentionDays() * DAY_MS);
+}
+
+function distanceBand(distanceKm: number): "0-49" | "50-99" | "100-249" | "250-500" | "500+" {
+  if (distanceKm < 50) return "0-49";
+  if (distanceKm < 100) return "50-99";
+  if (distanceKm < 250) return "100-249";
+  if (distanceKm <= 500) return "250-500";
+  return "500+";
+}
+
+function resultRow(searchId: string, destination: Destination, rank: number) {
+  return {
+    searchId,
+    destinationId: destination.id,
+    rank,
+    name: destination.name,
+    country: destination.country,
+    score: destination.score,
+    distanceBand: distanceBand(destination.distanceKm),
+    routingSource: destination.routingSource,
+    attractionsStatus: destination.attractionsStatus,
+    weatherAvailable: destination.weather.length > 0,
+  } as const;
+}
+
+export class DrizzleSearchRepository implements SearchRepository {
+  constructor(private readonly db: AppDatabase) {}
+
+  async saveCompletedSearch(request: SearchRequest, response: SearchResponse): Promise<void> {
+    const completedAt = new Date(response.generatedAt);
+    const status = response.destinations.length ? "completed" : "empty";
+    await this.db.transaction(async (tx) => {
+      await tx.insert(searches).values({
+        searchId: request.searchId,
+        anonymousSessionId: request.anonymousSessionId,
+        status,
+        activity: request.activity,
+        radiusBand: radiusBand(request.radiusKm),
+        tripLengthBand: String(request.dates.length),
+        createdAt: completedAt,
+        completedAt,
+        expiresAt: expiresAt(completedAt),
+      }).onConflictDoUpdate({
+        target: searches.searchId,
+        set: {
+          status,
+          activity: request.activity,
+          radiusBand: radiusBand(request.radiusKm),
+          tripLengthBand: String(request.dates.length),
+          completedAt,
+          expiresAt: expiresAt(completedAt),
+        },
+      });
+
+      await tx.delete(searchResults).where(eq(searchResults.searchId, request.searchId));
+      if (response.destinations.length) {
+        await tx.insert(searchResults).values(response.destinations.map((destination, index) => resultRow(request.searchId, destination, index + 1)));
+      }
+    });
+  }
+}
+
+function eventColumns(event: AnalyticsEvent) {
+  const base = {
+    eventId: event.eventId,
+    searchId: event.searchId,
+    anonymousSessionId: event.anonymousSessionId,
+    eventName: event.eventName,
+    schemaVersion: event.schemaVersion,
+    occurredAt: new Date(event.occurredAt),
+    requestId: event.requestId,
+  };
+  if (event.eventName === "search_completed" || event.eventName === "search_empty") {
+    return { ...base, durationMs: event.durationMs, candidatesFound: event.candidatesFound, candidatesDisplayed: event.candidatesDisplayed,
+      providerSuccessCount: event.providerSuccessCount, providerFailureCount: event.providerFailureCount,
+      fallbackCount: event.fallbackCount, fallbackKind: event.fallbackKind, routingAvailable: event.routingAvailable,
+      placesAvailable: event.placesAvailable, weatherAvailable: event.weatherAvailable };
+  }
+  if (event.eventName === "search_failed") return { ...base, durationMs: event.durationMs };
+  if (event.eventName === "destination_opened" || event.eventName === "destination_selected" || event.eventName === "route_opened") {
+    return { ...base, destinationId: event.destinationId };
+  }
+  return base;
+}
+
+export class DrizzleAnalyticsEventRepository implements AnalyticsEventRepository {
+  constructor(private readonly db: AppDatabase) {}
+
+  async record(event: AnalyticsEvent): Promise<void> {
+    const occurredAt = new Date(event.occurredAt);
+    await this.db.transaction(async (tx) => {
+      await tx.insert(searches).values({
+        searchId: event.searchId,
+        anonymousSessionId: event.anonymousSessionId,
+        status: event.eventName === "search_failed" ? "failed" : event.eventName === "search_empty" ? "empty" : event.eventName === "search_completed" ? "completed" : "started",
+        radiusBand: event.eventName === "search_started" ? event.radiusBand : undefined,
+        tripLengthBand: event.eventName === "search_started" ? event.tripLengthBand : undefined,
+        createdAt: occurredAt,
+        completedAt: event.eventName === "search_completed" || event.eventName === "search_empty" || event.eventName === "search_failed" ? occurredAt : undefined,
+        expiresAt: expiresAt(occurredAt),
+      }).onConflictDoNothing();
+
+      const inserted = await tx.insert(analyticsEvents).values(eventColumns(event)).onConflictDoNothing({ target: analyticsEvents.eventId }).returning({ eventId: analyticsEvents.eventId });
+      if (!inserted.length) return;
+
+      if (event.eventName === "search_started") {
+        await tx.update(searches).set({ radiusBand: event.radiusBand, tripLengthBand: event.tripLengthBand }).where(eq(searches.searchId, event.searchId));
+      } else if (event.eventName === "search_completed" || event.eventName === "search_empty" || event.eventName === "search_failed") {
+        await tx.update(searches).set({ status: event.eventName === "search_completed" ? "completed" : event.eventName === "search_empty" ? "empty" : "failed", completedAt: occurredAt }).where(eq(searches.searchId, event.searchId));
+      } else if (event.eventName === "destination_selected") {
+        await tx.update(searches).set({ selectedDestinationId: event.destinationId }).where(eq(searches.searchId, event.searchId));
+      }
+
+      if (event.eventName === "destination_opened" || event.eventName === "destination_selected" || event.eventName === "route_opened") {
+        await tx.insert(searchActions).values({ eventId: event.eventId, searchId: event.searchId, kind: event.eventName, destinationId: event.destinationId, occurredAt });
+      } else if (event.eventName === "recommendation_feedback_submitted") {
+        await tx.insert(recommendationFeedback).values({ eventId: event.eventId, searchId: event.searchId, value: event.feedbackValue, reason: event.feedbackReason, occurredAt }).onConflictDoNothing({ target: recommendationFeedback.searchId });
+      }
+    });
+  }
+
+  async metrics(): Promise<AnalyticsMetrics> {
+    const result = await this.db.execute(sql<{
+      searches_started: number; searches_completed: number; empty_count: number; failed_count: number;
+      route_opened_completed: number; fallback_searches: number; p50_duration: number | null;
+    }>`select
+      count(distinct search_id) filter (where event_name = 'search_started')::int as searches_started,
+      count(distinct search_id) filter (where event_name = 'search_completed')::int as searches_completed,
+      count(distinct search_id) filter (where event_name = 'search_empty')::int as empty_count,
+      count(distinct search_id) filter (where event_name = 'search_failed')::int as failed_count,
+      count(distinct search_id) filter (where event_name = 'route_opened' and search_id in (select search_id from analytics_events where event_name = 'search_completed'))::int as route_opened_completed,
+      count(distinct search_id) filter (where event_name = 'search_completed' and fallback_count > 0)::int as fallback_searches,
+      percentile_cont(0.5) within group (order by duration_ms) filter (where event_name = 'search_completed')::float as p50_duration
+    from analytics_events`);
+    const row = result.rows[0];
+    const ratio = (value: number, total: number) => total ? Number((value / total).toFixed(4)) : 0;
+    const searchesStarted = Number(row.searches_started);
+    const searchesCompleted = Number(row.searches_completed);
+    return {
+      searchesStarted,
+      searchesCompleted,
+      emptyRate: ratio(Number(row.empty_count), searchesStarted),
+      errorRate: ratio(Number(row.failed_count), searchesStarted),
+      routeOpenConversion: ratio(Number(row.route_opened_completed), searchesCompleted),
+      fallbackRate: ratio(Number(row.fallback_searches), searchesCompleted),
+      p50SearchDurationMs: row.p50_duration === null ? null : Number(row.p50_duration),
+    };
+  }
+}
+
+export class DrizzleRetentionRepository implements RetentionRepository {
+  constructor(private readonly db: AppDatabase) {}
+
+  async cleanup(options: RetentionCleanupOptions): Promise<RetentionCleanupResult> {
+    const [{ value }] = await this.db.select({ value: count() }).from(searches).where(lt(searches.expiresAt, options.cutoff));
+    if (options.dryRun || value === 0) return { matched: value, deleted: 0, dryRun: options.dryRun };
+    const ids = await this.db.select({ searchId: searches.searchId }).from(searches)
+      .where(lt(searches.expiresAt, options.cutoff)).orderBy(searches.expiresAt, searches.searchId).limit(options.batchSize);
+    const deleted = await this.db.delete(searches).where(and(lt(searches.expiresAt, options.cutoff), inArray(searches.searchId, ids.map((item) => item.searchId)))).returning({ searchId: searches.searchId });
+    return { matched: value, deleted: deleted.length, dryRun: false };
+  }
+}
+
+// Retained for unit callers that need an empty metrics value without a database.
+export const emptyAnalyticsMetrics = (): AnalyticsMetrics => calculateAnalyticsMetrics([]);

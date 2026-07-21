@@ -23,9 +23,9 @@ used by all later result actions. Diagnostic `requestId` remains separate.
 The MVP deliberately uses no cookie, fingerprint, exact coordinates, location
 text, trip dates, network identifiers or raw provider data. In-memory retention
 is privacy-friendly but operationally incomplete: restarts lose data and
-multiple instances do not share aggregates. The sink boundary is the planned
-Sprint 12 migration point. Production consent and retention policy still require
-legal approval.
+multiple instances do not share aggregates. The sink boundary became the
+PostgreSQL adapter in Sprint 12; memory remains a no-database fallback.
+Production consent still requires legal approval.
 
 ## Verification
 

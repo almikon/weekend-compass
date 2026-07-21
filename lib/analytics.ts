@@ -1,5 +1,7 @@
 import { analyticsEventSchema, type AnalyticsEvent } from "./analytics-events";
 import { logServer } from "./logger";
+import { PostgresAnalyticsSink, getRepositories } from "./storage";
+import { calculateAnalyticsMetrics, type AnalyticsMetrics } from "./analytics-metrics";
 
 export interface AnalyticsSink {
   track(event: AnalyticsEvent): void | Promise<void>;
@@ -31,6 +33,7 @@ export class InMemoryAnalyticsSink implements AnalyticsSink {
 const globalStore = globalThis as typeof globalThis & { __weekendCompassAnalytics?: InMemoryAnalyticsSink };
 const memorySink = globalStore.__weekendCompassAnalytics ?? new InMemoryAnalyticsSink();
 globalStore.__weekendCompassAnalytics = memorySink;
+const postgresSink = new PostgresAnalyticsSink();
 
 function analyticsIsEnabled(): boolean {
   if (process.env.ANALYTICS_ENABLED === "false") return false;
@@ -39,7 +42,15 @@ function analyticsIsEnabled(): boolean {
 }
 
 export function getAnalyticsSink(): AnalyticsSink {
-  return analyticsIsEnabled() ? memorySink : new NoopAnalyticsSink();
+  if (!analyticsIsEnabled()) return new NoopAnalyticsSink();
+  return process.env.DATABASE_URL ? postgresSink : memorySink;
+}
+
+export async function getAnalyticsMetrics(): Promise<{ metrics: AnalyticsMetrics; retention: string }> {
+  if (analyticsIsEnabled() && process.env.DATABASE_URL) {
+    return { metrics: await getRepositories().analytics.metrics(), retention: `${process.env.DATA_RETENTION_DAYS ?? 90} days; PostgreSQL` };
+  }
+  return { metrics: calculateAnalyticsMetrics(getAnalyticsEvents()), retention: "rolling 24 hours; process-local" };
 }
 
 export function getAnalyticsEvents(): readonly AnalyticsEvent[] {

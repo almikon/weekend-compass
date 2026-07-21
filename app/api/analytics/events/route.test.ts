@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { POST } from "./route";
 
 const valid = {
-  schemaVersion: 1,
+  eventId: "00000000-0000-4000-8000-000000000003",
+  schemaVersion: 2,
   eventName: "route_opened",
   occurredAt: "2026-07-20T10:00:00.000Z",
   anonymousSessionId: "00000000-0000-4000-8000-000000000001",

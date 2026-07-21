@@ -30,7 +30,7 @@ function optedOut(): boolean {
 
 type ClientEventInput = ClientAnalyticsEvent extends infer Event
   ? Event extends ClientAnalyticsEvent
-    ? Omit<Event, "schemaVersion" | "occurredAt" | "anonymousSessionId" | "requestId">
+    ? Omit<Event, "eventId" | "schemaVersion" | "occurredAt" | "anonymousSessionId" | "requestId">
     : never
   : never;
 
@@ -38,6 +38,7 @@ export function trackClientEvent(event: ClientEventInput): void {
   if (optedOut()) return;
   const payload = JSON.stringify({
     ...event,
+    eventId: crypto.randomUUID(),
     schemaVersion: ANALYTICS_SCHEMA_VERSION,
     occurredAt: new Date().toISOString(),
     anonymousSessionId: getAnonymousSessionId(),

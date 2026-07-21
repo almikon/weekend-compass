@@ -1,0 +1,54 @@
+# PostgreSQL: эксплуатация и данные
+
+## Локальный запуск и миграции
+
+1. Скопировать значения PostgreSQL из `.env.example` в `.env.local`.
+2. Запустить `docker compose up -d postgres` и дождаться healthy.
+3. Применить `npm run db:migrate`.
+4. Запустить `npm run test:integration` с `DATABASE_TEST_URL`.
+
+Миграции идемпотентно отслеживаются таблицей Drizzle. На production они
+запускаются отдельным release job до переключения приложения. Генерация новой
+миграции: `npm run db:generate`; сгенерированный SQL обязателен к code review.
+
+Troubleshooting: `docker compose ps`, `docker compose logs postgres`; проверить,
+что порт 5432 свободен, URL percent-encode-ит пароль, а test URL оканчивается на
+`_test`. Integration suite намеренно очищает `public` только в такой test-БД.
+
+## Схема и privacy
+
+- `searches`: owner (`anonymousSessionId`, nullable future `userId`), статус,
+  timestamps, activity и диапазоны радиуса/длины поездки.
+- `search_results`: упорядоченные нормализованные рекомендации, score, диапазон
+  расстояния и признаки доступности.
+- `search_actions`: выбор направления и открытия карточки/маршрута.
+- `recommendation_feedback`: максимум один отзыв на поиск.
+- `analytics_events`: плоские allowlisted технические измерения версии 2.
+
+Точные координаты, origin text, даты поездки, погодный ответ, route geometry,
+provider DTO, URL, секреты, IP/User-Agent и полные request/response не хранятся.
+Удаление `searches` каскадно и явно удаляет результаты, события, действия и feedback.
+
+## Retention cleanup
+
+При записи `expires_at` вычисляется из `DATA_RETENTION_DAYS` (90 по умолчанию).
+`npm run db:cleanup -- --dry-run` сообщает число истёкших поисков без изменений.
+`npm run db:cleanup -- --batch-size=500` удаляет одну ограниченную порцию. Job
+следует запускать повторно до `deleted=0`; индекс `(expires_at, search_id)` не
+допускает полного сканирования. Команда валидирует границы параметров.
+
+## Backup/restore strategy
+
+Production provider пока не выбран, поэтому backup не объявляется проверенным.
+Требование к provider: ежедневный автоматический backup, PITR не менее retention,
+шифрование и отдельный регион/аккаунт для копии. Ежеквартально:
+
+1. Создать изолированную restore-БД из выбранной точки.
+2. Применить отсутствующие миграции через `npm run db:migrate`.
+3. Выполнить smoke queries по всем пяти таблицам и проверить FK/counts.
+4. Запустить integration suite против restore-БД-клона с безопасной копией.
+5. Зафиксировать RPO, RTO, время точки восстановления и удалить временную БД.
+
+Для self-hosted fallback: `pg_dump --format=custom --no-owner "$DATABASE_URL"`
+и `pg_restore --clean --if-exists --no-owner --dbname "$RESTORE_DATABASE_URL" backup.dump`.
+Эти команды становятся процедурой только после реального restore-test.

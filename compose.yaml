@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: weekend_compass
+      POSTGRES_PASSWORD: weekend_compass
+      POSTGRES_DB: weekend_compass
+    ports:
+      - "5432:5432"
+    volumes:
+      - weekend_compass_postgres:/var/lib/postgresql/data
+      - ./docker/init-test-db.sql:/docker-entrypoint-initdb.d/10-init-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U weekend_compass -d weekend_compass"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+volumes:
+  weekend_compass_postgres:

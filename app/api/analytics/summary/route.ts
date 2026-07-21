@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { getAnalyticsEvents } from "../../../../lib/analytics";
-import { calculateAnalyticsMetrics } from "../../../../lib/analytics-metrics";
+import { getAnalyticsMetrics } from "../../../../lib/analytics";
 
 export async function GET() {
+  const { metrics, retention } = await getAnalyticsMetrics();
   return NextResponse.json({
     generatedAt: new Date().toISOString(),
-    retention: "rolling 24 hours; process-local",
-    metrics: calculateAnalyticsMetrics(getAnalyticsEvents()),
+    retention,
+    metrics,
   });
 }

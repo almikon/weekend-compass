@@ -11,6 +11,7 @@ import { getSearchPhase, selectDestinations, type ResultViewOptions, type Search
 import { selectedDestinationId as resolveSelectedDestinationId } from "@/lib/map-comparison";
 import type { SearchRequest, SearchResponse } from "@/lib/types";
 import { trackClientEvent } from "@/lib/client-analytics";
+import { AccountControl } from "./components/AccountControl";
 
 export default function Home() {
   const [phase, setPhase] = useState<SearchPhase>("initial");
@@ -65,7 +66,7 @@ export default function Home() {
 
   return <main>
     <section className="hero">
-      <nav aria-label="Основная навигация"><div className="brand"><span aria-hidden="true">↗</span> Weekend Compass</div><div className="nav-note">Погода ведёт к приключениям</div></nav>
+      <nav aria-label="Основная навигация"><div className="brand"><span aria-hidden="true">↗</span> Weekend Compass</div><AccountControl/></nav>
       <div className="hero-copy"><div className="eyebrow">УМНЫЙ ПОИСК ПОЕЗДОК</div><h1>Найдём, где будет<br/><em>хорошо</em> в эти выходные</h1><p>Сравниваем погоду, расстояние и интересные места — и предлагаем лучшие направления рядом с вами.</p></div>
     </section>
     <section className="search-wrap" aria-label="Параметры поиска"><SearchForm loading={phase === "loading"} onSubmit={submit}/></section>

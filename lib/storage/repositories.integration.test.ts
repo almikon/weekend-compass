@@ -6,9 +6,9 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AnalyticsEvent } from "../analytics-events";
 import type { Destination, SearchRequest, SearchResponse } from "../types";
-import { analyticsEvents, recommendationFeedback, searchActions, searchResults, searches } from "./schema";
+import { analyticsEvents, authAccounts, authSessions, recommendationFeedback, searchActions, searchResults, searches, userPreferences, users } from "./schema";
 import * as schema from "./schema";
-import { DrizzleAnalyticsEventRepository, DrizzleRetentionRepository, DrizzleSearchRepository } from "./repositories";
+import { DrizzleAnalyticsEventRepository, DrizzleProfileRepository, DrizzleRetentionRepository, DrizzleSearchRepository } from "./repositories";
 
 const url = process.env.DATABASE_TEST_URL;
 const integration = describe.skipIf(!url);
@@ -51,6 +51,7 @@ integration("PostgreSQL repositories", () => {
   let searchRepository: DrizzleSearchRepository;
   let analyticsRepository: DrizzleAnalyticsEventRepository;
   let retentionRepository: DrizzleRetentionRepository;
+  let profileRepository: DrizzleProfileRepository;
 
   beforeAll(async () => {
     const parsed = new URL(url!);
@@ -62,6 +63,7 @@ integration("PostgreSQL repositories", () => {
     searchRepository = new DrizzleSearchRepository(db);
     analyticsRepository = new DrizzleAnalyticsEventRepository(db);
     retentionRepository = new DrizzleRetentionRepository(db);
+    profileRepository = new DrizzleProfileRepository(db);
   }, 30_000);
 
   afterAll(async () => pool?.end());
@@ -114,5 +116,37 @@ integration("PostgreSQL repositories", () => {
     const deleted = await retentionRepository.cleanup({ cutoff: new Date(), batchSize: 10, dryRun: false });
     expect(deleted.deleted).toBeGreaterThanOrEqual(1);
     expect(await db.select().from(searchActions).where(eq(searchActions.eventId, event.eventId))).toHaveLength(0);
+  });
+
+  it("scopes preferences and exports to the authenticated owner", async () => {
+    await db.insert(users).values([
+      { id: "owner-a", name: "A", email: "a@example.test" },
+      { id: "owner-b", name: "B", email: "b@example.test" },
+    ]);
+    const prefs = { transport: "car" as const, maxTravelMinutes: 120, maxDistanceKm: 180, activities: ["nature" as const], minimumTemperature: 10, maximumRainProbability: 40, maximumWindSpeed: 30 };
+    await profileRepository.savePreferences("owner-a", prefs);
+    const inputA = request();
+    const inputB = request();
+    await searchRepository.saveCompletedSearch(inputA, response(inputA.searchId), "owner-a");
+    await searchRepository.saveCompletedSearch(inputB, response(inputB.searchId), "owner-b");
+    await expect(searchRepository.saveCompletedSearch({ ...inputA, anonymousSessionId: inputB.anonymousSessionId }, response(inputA.searchId), "owner-b")).rejects.toThrow("ownership");
+    expect(await profileRepository.getPreferences("owner-b")).toBeNull();
+    const exported = await profileRepository.exportData("owner-a");
+    expect(exported?.preferences).toEqual(prefs);
+    expect(exported?.searches).toHaveLength(1);
+    expect(JSON.stringify(exported)).not.toContain(inputB.searchId);
+  });
+
+  it("deletes identity, preferences and sessions while anonymizing retained searches", async () => {
+    await db.insert(users).values({ id: "delete-me", name: "D", email: "delete@example.test" });
+    await db.insert(authAccounts).values({ id: "account-delete", accountId: "42", providerId: "github", userId: "delete-me" });
+    await db.insert(authSessions).values({ id: "session-delete", token: "token-delete", userId: "delete-me", expiresAt: new Date(Date.now() + 60_000) });
+    await db.insert(userPreferences).values({ userId: "delete-me" });
+    const input = request();
+    await searchRepository.saveCompletedSearch(input, response(input.searchId), "delete-me");
+    expect(await profileRepository.deleteAccount("delete-me")).toBe(true);
+    expect(await profileRepository.deleteAccount("delete-me")).toBe(false);
+    expect(await db.select().from(authSessions).where(eq(authSessions.userId, "delete-me"))).toHaveLength(0);
+    expect((await db.select().from(searches).where(eq(searches.searchId, input.searchId)))[0].userId).toBeNull();
   });
 });

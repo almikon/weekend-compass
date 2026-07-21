@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LocationCombobox } from "./LocationCombobox";
 import { TripSettings } from "./TripSettings";
 import { FORECAST_HORIZON_DAYS, validateSearchForm, type FormErrors, type SearchFormValues } from "../../lib/search-ui";
@@ -16,14 +16,36 @@ function isoDate(offset: number) {
 interface Props { loading: boolean; onSubmit: (request: SearchRequest) => void; }
 
 export function SearchForm({ loading, onSubmit }: Props) {
+  const edited = useRef(false);
   const [values, setValues] = useState<SearchFormValues>({
-    origin: { latitude: 51.5074, longitude: -0.1278 }, originName: "London", radiusKm: 150,
-    dates: [isoDate(5), isoDate(6)], activity: "nature", minimumTemperature: 14, maximumRainProbability: 35,
+    origin: { latitude: 51.5074, longitude: -0.1278 }, originName: "London", radiusKm: 150, maxTravelMinutes: 180, transport: "any",
+    dates: [isoDate(5), isoDate(6)], activity: "nature", minimumTemperature: 14, maximumRainProbability: 35, maximumWindSpeed: 35,
   });
   const [errors, setErrors] = useState<FormErrors>({});
   const [locating, setLocating] = useState(false);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/profile", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => response.ok ? response.json() : null)
+      .then((data: { preferences?: { transport: SearchFormValues["transport"]; maxTravelMinutes: number; maxDistanceKm: number; activities: SearchFormValues["activity"][]; minimumTemperature: number; maximumRainProbability: number; maximumWindSpeed: number } } | null) => {
+        if (!data?.preferences || edited.current) return;
+        setValues((current) => ({
+          ...current,
+          radiusKm: data.preferences!.maxDistanceKm,
+          maxTravelMinutes: data.preferences!.maxTravelMinutes,
+          transport: data.preferences!.transport,
+          activity: data.preferences!.activities[0] ?? current.activity,
+          minimumTemperature: data.preferences!.minimumTemperature,
+          maximumRainProbability: data.preferences!.maximumRainProbability,
+          maximumWindSpeed: data.preferences!.maximumWindSpeed,
+        }));
+      }).catch(() => undefined);
+    return () => controller.abort();
+  }, []);
+
   function update<K extends keyof SearchFormValues>(key: K, value: SearchFormValues[K]) {
+    edited.current = true;
     setValues((current) => ({ ...current, [key]: value }));
     setErrors((current) => ({ ...current, origin: key === "originName" ? undefined : current.origin }));
   }
@@ -53,12 +75,12 @@ export function SearchForm({ loading, onSubmit }: Props) {
       requestAnimationFrame(() => document.querySelector<HTMLElement>("[aria-invalid='true'], .invalid input")?.focus());
       return;
     }
-    onSubmit({ ...createSearchIdentity(), origin: values.origin!, originName: values.originName, radiusKm: values.radiusKm, dates: values.dates, activity: values.activity, weatherPreferences: { minimumTemperature: values.minimumTemperature, maximumRainProbability: values.maximumRainProbability, maximumWindSpeed: 35 } });
+    onSubmit({ ...createSearchIdentity(), origin: values.origin!, originName: values.originName, radiusKm: values.radiusKm, maxTravelMinutes: values.maxTravelMinutes, transport: values.transport, dates: values.dates, activity: values.activity, weatherPreferences: { minimumTemperature: values.minimumTemperature, maximumRainProbability: values.maximumRainProbability, maximumWindSpeed: values.maximumWindSpeed } });
   }
 
   return <form className="search-card" onSubmit={submit} noValidate>
     <LocationCombobox value={values.originName} error={errors.origin} locating={locating} onChange={(value) => { setValues((current) => ({ ...current, originName: value, origin: null })); setErrors((current) => ({ ...current, origin: undefined })); }} onSelect={selectLocation} onGeolocate={geolocate}/>
-    <TripSettings radiusKm={values.radiusKm} dates={values.dates} activity={values.activity} minimumTemperature={values.minimumTemperature} maximumRainProbability={values.maximumRainProbability} minDate={isoDate(0)} maxDate={isoDate(FORECAST_HORIZON_DAYS - 1)} errors={errors} onRadiusChange={(value) => update("radiusKm", value)} onDatesChange={(value) => update("dates", value)} onActivityChange={(value) => update("activity", value)} onMinimumTemperatureChange={(value) => update("minimumTemperature", value)} onMaximumRainProbabilityChange={(value) => update("maximumRainProbability", value)}/>
+    <TripSettings radiusKm={values.radiusKm} maxTravelMinutes={values.maxTravelMinutes} transport={values.transport} dates={values.dates} activity={values.activity} minimumTemperature={values.minimumTemperature} maximumRainProbability={values.maximumRainProbability} maximumWindSpeed={values.maximumWindSpeed} minDate={isoDate(0)} maxDate={isoDate(FORECAST_HORIZON_DAYS - 1)} errors={errors} onRadiusChange={(value) => update("radiusKm", value)} onMaxTravelMinutesChange={(value) => update("maxTravelMinutes", value)} onTransportChange={(value) => update("transport", value)} onDatesChange={(value) => update("dates", value)} onActivityChange={(value) => update("activity", value)} onMinimumTemperatureChange={(value) => update("minimumTemperature", value)} onMaximumRainProbabilityChange={(value) => update("maximumRainProbability", value)} onMaximumWindSpeedChange={(value) => update("maximumWindSpeed", value)}/>
     <button className="submit wide" disabled={loading}>{loading ? "Сравниваем направления…" : "Найти направление →"}</button>
   </form>;
 }

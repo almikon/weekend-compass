@@ -1,4 +1,5 @@
 export type Activity = "nature" | "city" | "culture";
+export type Transport = "car" | "public_transport" | "any";
 export type AttractionCategory = Activity;
 export type AttractionsStatus = "live" | "partial" | "fallback";
 
@@ -13,6 +14,8 @@ export interface SearchRequest {
   origin: Coordinates;
   originName?: string;
   radiusKm: number;
+  maxTravelMinutes?: number;
+  transport?: Transport;
   dates: string[];
   activity: Activity;
   weatherPreferences: {

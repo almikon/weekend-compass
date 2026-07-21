@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { AnalyticsEvent } from "../analytics-events";
 import { calculateAnalyticsMetrics, type AnalyticsMetrics } from "../analytics-metrics";
 import { radiusBand } from "../analytics-events";
@@ -9,9 +9,12 @@ import type {
   RetentionCleanupResult,
   RetentionRepository,
   SearchRepository,
+  ProfileRepository,
+  UserDataExport,
 } from "./contracts";
 import type { AppDatabase } from "./client";
-import { analyticsEvents, recommendationFeedback, searchActions, searchResults, searches } from "./schema";
+import { analyticsEvents, recommendationFeedback, searchActions, searchResults, searches, userPreferences, users } from "./schema";
+import type { ProfilePreferences } from "../profile";
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 
@@ -50,13 +53,14 @@ function resultRow(searchId: string, destination: Destination, rank: number) {
 export class DrizzleSearchRepository implements SearchRepository {
   constructor(private readonly db: AppDatabase) {}
 
-  async saveCompletedSearch(request: SearchRequest, response: SearchResponse): Promise<void> {
+  async saveCompletedSearch(request: SearchRequest, response: SearchResponse, ownerId?: string): Promise<void> {
     const completedAt = new Date(response.generatedAt);
     const status = response.destinations.length ? "completed" : "empty";
     await this.db.transaction(async (tx) => {
-      await tx.insert(searches).values({
+      const storedSearch = await tx.insert(searches).values({
         searchId: request.searchId,
         anonymousSessionId: request.anonymousSessionId,
+        userId: ownerId,
         status,
         activity: request.activity,
         radiusBand: radiusBand(request.radiusKm),
@@ -66,20 +70,90 @@ export class DrizzleSearchRepository implements SearchRepository {
         expiresAt: expiresAt(completedAt),
       }).onConflictDoUpdate({
         target: searches.searchId,
+        setWhere: and(
+          eq(searches.anonymousSessionId, request.anonymousSessionId),
+          ownerId ? or(isNull(searches.userId), eq(searches.userId, ownerId)) : isNull(searches.userId),
+        ),
         set: {
           status,
+          userId: ownerId,
           activity: request.activity,
           radiusBand: radiusBand(request.radiusKm),
           tripLengthBand: String(request.dates.length),
           completedAt,
           expiresAt: expiresAt(completedAt),
         },
-      });
+      }).returning({ searchId: searches.searchId });
+      if (!storedSearch.length) throw new Error("Search ownership conflict");
 
       await tx.delete(searchResults).where(eq(searchResults.searchId, request.searchId));
       if (response.destinations.length) {
         await tx.insert(searchResults).values(response.destinations.map((destination, index) => resultRow(request.searchId, destination, index + 1)));
       }
+    });
+  }
+}
+
+function preferenceRow(row: typeof userPreferences.$inferSelect): ProfilePreferences {
+  return {
+    transport: row.transport,
+    maxTravelMinutes: row.maxTravelMinutes,
+    maxDistanceKm: row.maxDistanceKm,
+    activities: row.activities,
+    minimumTemperature: row.minimumTemperature,
+    maximumRainProbability: row.maximumRainProbability,
+    maximumWindSpeed: row.maximumWindSpeed,
+  };
+}
+
+export class DrizzleProfileRepository implements ProfileRepository {
+  constructor(private readonly db: AppDatabase) {}
+
+  async getPreferences(ownerId: string): Promise<ProfilePreferences | null> {
+    const [row] = await this.db.select().from(userPreferences).where(eq(userPreferences.userId, ownerId)).limit(1);
+    return row ? preferenceRow(row) : null;
+  }
+
+  async savePreferences(ownerId: string, preferences: ProfilePreferences): Promise<ProfilePreferences> {
+    const [row] = await this.db.insert(userPreferences).values({ userId: ownerId, ...preferences, updatedAt: new Date() })
+      .onConflictDoUpdate({ target: userPreferences.userId, set: { ...preferences, updatedAt: new Date() } }).returning();
+    return preferenceRow(row);
+  }
+
+  async exportData(ownerId: string): Promise<UserDataExport | null> {
+    const [account] = await this.db.select({ id: users.id, email: users.email, createdAt: users.createdAt }).from(users).where(eq(users.id, ownerId)).limit(1);
+    if (!account) return null;
+    const preferences = await this.getPreferences(ownerId);
+    const ownedSearches = await this.db.select({
+      searchId: searches.searchId, status: searches.status, activity: searches.activity,
+      radiusBand: searches.radiusBand, tripLengthBand: searches.tripLengthBand,
+      selectedDestinationId: searches.selectedDestinationId, createdAt: searches.createdAt, completedAt: searches.completedAt,
+    }).from(searches).where(eq(searches.userId, ownerId)).orderBy(desc(searches.createdAt));
+    const searchIds = ownedSearches.map((item) => item.searchId);
+    const results = searchIds.length ? await this.db.select({
+      searchId: searchResults.searchId, destinationId: searchResults.destinationId, rank: searchResults.rank,
+      name: searchResults.name, country: searchResults.country, score: searchResults.score,
+      distanceBand: searchResults.distanceBand, createdAt: searchResults.createdAt,
+    }).from(searchResults).where(inArray(searchResults.searchId, searchIds)) : [];
+    return {
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+      account: { ...account, createdAt: account.createdAt.toISOString() },
+      preferences,
+      searches: ownedSearches.map((search) => ({
+        ...search,
+        createdAt: search.createdAt.toISOString(),
+        completedAt: search.completedAt?.toISOString() ?? null,
+        results: results.filter((result) => result.searchId === search.searchId).map(({ searchId: _searchId, ...result }) => ({ ...result, createdAt: result.createdAt.toISOString() })),
+      })),
+    };
+  }
+
+  async deleteAccount(ownerId: string): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      await tx.update(searches).set({ userId: null }).where(eq(searches.userId, ownerId));
+      const deleted = await tx.delete(users).where(eq(users.id, ownerId)).returning({ id: users.id });
+      return deleted.length > 0;
     });
   }
 }
@@ -123,6 +197,9 @@ export class DrizzleAnalyticsEventRepository implements AnalyticsEventRepository
         completedAt: event.eventName === "search_completed" || event.eventName === "search_empty" || event.eventName === "search_failed" ? occurredAt : undefined,
         expiresAt: expiresAt(occurredAt),
       }).onConflictDoNothing();
+
+      const [storedSearch] = await tx.select({ anonymousSessionId: searches.anonymousSessionId }).from(searches).where(eq(searches.searchId, event.searchId)).limit(1);
+      if (!storedSearch || storedSearch.anonymousSessionId !== event.anonymousSessionId) return;
 
       const inserted = await tx.insert(analyticsEvents).values(eventColumns(event)).onConflictDoNothing({ target: analyticsEvents.eventId }).returning({ eventId: analyticsEvents.eventId });
       if (!inserted.length) return;

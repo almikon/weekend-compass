@@ -1,22 +1,28 @@
 "use client";
 
-import type { Activity } from "../../lib/types";
+import type { Activity, Transport } from "../../lib/types";
 import type { FormErrors } from "../../lib/search-ui";
 
 interface Props {
   radiusKm: number;
+  maxTravelMinutes: number;
+  transport: Transport;
   dates: [string, string];
   activity: Activity;
   minimumTemperature: number;
   maximumRainProbability: number;
+  maximumWindSpeed: number;
   minDate: string;
   maxDate: string;
   errors: FormErrors;
   onRadiusChange: (value: number) => void;
+  onMaxTravelMinutesChange: (value: number) => void;
+  onTransportChange: (value: Transport) => void;
   onDatesChange: (value: [string, string]) => void;
   onActivityChange: (value: Activity) => void;
   onMinimumTemperatureChange: (value: number) => void;
   onMaximumRainProbabilityChange: (value: number) => void;
+  onMaximumWindSpeedChange: (value: number) => void;
 }
 
 export function TripSettings(props: Props) {
@@ -28,6 +34,13 @@ export function TripSettings(props: Props) {
       <input id="radius" className="range" type="range" min="30" max="500" step="10" value={props.radiusKm} onChange={(event) => props.onRadiusChange(Number(event.target.value))} aria-describedby={props.errors.radiusKm ? "radius-error" : undefined}/>
       <div className="range-labels" aria-hidden="true"><span>30</span><span>250</span><span>500 км</span></div>
       {props.errors.radiusKm && <p id="radius-error" className="field-error">{props.errors.radiusKm}</p>}
+    </div>
+    <div className="field">
+      <label htmlFor="transport">Предпочитаемый транспорт</label>
+      <div className="input-row"><select id="transport" value={props.transport} onChange={(event) => props.onTransportChange(event.target.value as Transport)}><option value="any">Любой</option><option value="car">Автомобиль</option><option value="public_transport">Общественный транспорт</option></select></div>
+      <label htmlFor="max-travel" className="travel-time-label">Максимум в пути: <b>{props.maxTravelMinutes} мин</b></label>
+      <input id="max-travel" className="range" type="range" min="30" max="720" step="30" value={props.maxTravelMinutes} onChange={(event) => props.onMaxTravelMinutesChange(Number(event.target.value))}/>
+      {props.errors.maxTravelMinutes && <p className="field-error">{props.errors.maxTravelMinutes}</p>}
     </div>
     <fieldset className="field date-field">
       <legend>Даты поездки</legend>
@@ -47,6 +60,7 @@ export function TripSettings(props: Props) {
       <div className="prefs-grid">
         <label htmlFor="min-temperature">Минимальная температура <b>{props.minimumTemperature > 0 ? "+" : ""}{props.minimumTemperature} °C</b><input id="min-temperature" type="range" min="-20" max="40" value={props.minimumTemperature} onChange={(event) => props.onMinimumTemperatureChange(Number(event.target.value))}/>{props.errors.minimumTemperature && <span className="field-error">{props.errors.minimumTemperature}</span>}</label>
         <label htmlFor="max-rain">Максимальный риск дождя <b>{props.maximumRainProbability}%</b><input id="max-rain" type="range" min="0" max="100" step="5" value={props.maximumRainProbability} onChange={(event) => props.onMaximumRainProbabilityChange(Number(event.target.value))}/>{props.errors.maximumRainProbability && <span className="field-error">{props.errors.maximumRainProbability}</span>}</label>
+        <label htmlFor="max-wind">Максимальный ветер <b>{props.maximumWindSpeed} км/ч</b><input id="max-wind" type="range" min="0" max="100" step="5" value={props.maximumWindSpeed} onChange={(event) => props.onMaximumWindSpeedChange(Number(event.target.value))}/>{props.errors.maximumWindSpeed && <span className="field-error">{props.errors.maximumWindSpeed}</span>}</label>
       </div>
     </details>
   </>;

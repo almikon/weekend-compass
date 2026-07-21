@@ -63,6 +63,11 @@ npm run dev
 | `DATABASE_SSL` | Необязательно | Включить проверяемый TLS для PostgreSQL |
 | `DATA_RETENTION_DAYS` | Необязательно | Retention поисков и событий, по умолчанию 90 дней |
 | `DATA_RETENTION_BATCH_SIZE` | Необязательно | Размер порции cleanup, по умолчанию 500 |
+| `BETTER_AUTH_SECRET` | Для аккаунтов | Серверный ключ подписи auth cookie, минимум 32 случайных байта |
+| `BETTER_AUTH_URL` | Для аккаунтов | Канонический origin приложения и OAuth callback base URL |
+| `NEXT_PUBLIC_APP_URL` | Для аккаунтов | Публичный origin в trusted-origin allowlist |
+| `GITHUB_CLIENT_ID` | Для аккаунтов | Client ID GitHub OAuth App |
+| `GITHUB_CLIENT_SECRET` | Для аккаунтов | Client secret GitHub OAuth App; только server-side secret |
 
 Секрет хранится только в `.env.local`. Файл игнорируется Git и не должен попадать в логи или клиентский bundle.
 
@@ -128,12 +133,15 @@ npm run test:watch
 - [Итоги Спринта 10](docs/sprint-10-summary.md)
 - [Итоги Спринта 11](docs/sprint-11-summary.md)
 - [Итоги Спринта 12](docs/sprint-12-summary.md)
+- [Итоги Спринта 13](docs/sprint-13-summary.md)
+- [Авторизация и пользовательские данные](docs/authentication.md)
 - [ADR 0002: прозрачный рейтинг v1](docs/adr/0002-transparent-ranking-v1.md)
 - [ADR 0003: OSRM и контролируемый fallback](docs/adr/0003-osrm-routing-fallback.md)
 - [ADR 0004: доменная модель и происхождение мест](docs/adr/0004-attractions-domain-status.md)
 - [ADR 0005: состояния клиентского поиска](docs/adr/0005-client-search-state.md)
 - [ADR 0006: MapLibre и OpenFreeMap](docs/adr/0006-maplibre-openfreemap.md)
 - [ADR 0007: Drizzle и PostgreSQL](docs/adr/0007-drizzle-postgresql.md)
+- [ADR 0008: Better Auth и серверные сессии](docs/adr/0008-better-auth-database-sessions.md)
 - [PostgreSQL: схема и эксплуатация](docs/database.md)
 - [Handoff после Спринта 7](docs/handoff-sprint-7.md)
 - [Handoff после Спринтов 1–5](docs/handoff-sprints-1-5.md)
@@ -181,6 +189,6 @@ troubleshooting: [`docs/database.md`](docs/database.md).
 
 ## Текущий этап
 
-Спринты 1–12 завершены. Основной сценарий декомпозирован, управляется с клавиатуры и показывает `initial`, `loading`, `success`, `partial`, `empty`, `error` и `fallback`. PostgreSQL хранит минимизированные поиски, результаты и события через repository-интерфейсы; его сбой не меняет успешный пользовательский ответ.
+Спринты 1–13 завершены. Основной сценарий декомпозирован, управляется с клавиатуры и показывает `initial`, `loading`, `success`, `partial`, `empty`, `error` и `fallback`. PostgreSQL хранит минимизированные поиски, результаты и события через repository-интерфейсы; его сбой не меняет успешный пользовательский ответ. Необязательный GitHub-вход добавляет серверные сессии и профиль, сохраняя гостевой поиск.
 
 UI проверен на ширинах 320, 480, 768 px и desktop. Тесты критического сценария проверяют ARIA-разметку и live-регионы без отдельного DOM-фреймворка; чистые контроллеры combobox и выдачи тестируются напрямую в Vitest.

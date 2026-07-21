@@ -1,5 +1,7 @@
 # PostgreSQL: эксплуатация и данные
 
+> Спринт 13 добавляет миграцией `0001_clever_ricochet.sql` таблицы `users`, `auth_accounts`, `auth_sessions`, `auth_verifications` и `user_preferences`. `searches.user_id` ссылается на `users.id` с `ON DELETE SET NULL`: удаление аккаунта анонимизирует retained search, а identity/session/profile удаляются каскадно. Подробности — в `docs/authentication.md`.
+
 ## Локальный запуск и миграции
 
 1. Скопировать значения PostgreSQL из `.env.example` в `.env.local`.

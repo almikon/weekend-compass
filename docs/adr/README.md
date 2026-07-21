@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-Принятые решения: [0001 — границы провайдеров](0001-provider-boundaries.md), [0002 — прозрачный ranking](0002-transparent-ranking-v1.md), [0003 — fallback маршрутов](0003-osrm-routing-fallback.md), [0004 — статусы достопримечательностей](0004-attractions-domain-status.md), [0005 — состояние клиентского поиска](0005-client-search-state.md).
+Принятые решения: [0001 — границы провайдеров](0001-provider-boundaries.md), [0002 — прозрачный ranking](0002-transparent-ranking-v1.md), [0003 — fallback маршрутов](0003-osrm-routing-fallback.md), [0004 — статусы достопримечательностей](0004-attractions-domain-status.md), [0005 — состояние клиентского поиска](0005-client-search-state.md), [0006 — MapLibre/OpenFreeMap](0006-maplibre-openfreemap.md), [0007 — Drizzle/PostgreSQL](0007-drizzle-postgresql.md), [0008 — Better Auth](0008-better-auth-database-sessions.md).
 
 ADR фиксирует одно значимое архитектурное решение. Имя файла: `NNNN-короткое-название.md`, например `0001-provider-boundaries.md`.
 

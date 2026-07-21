@@ -9,6 +9,7 @@ import type { SearchRequest } from "@/lib/types";
 import { ANALYTICS_SCHEMA_VERSION, radiusBand } from "@/lib/analytics-events";
 import { safeTrack } from "@/lib/analytics";
 import { persistCompletedSearch } from "@/lib/storage";
+import { getOptionalSession } from "@/lib/auth";
 
 export async function POST(request: Request) {
   const requestId = getOrCreateRequestId(request);
@@ -18,6 +19,7 @@ export async function POST(request: Request) {
       const startedAt = Date.now();
       let payload: SearchRequest | undefined;
       try {
+        const session = await getOptionalSession(request);
         let body: unknown;
         try {
           body = await request.json();
@@ -54,7 +56,7 @@ export async function POST(request: Request) {
           durationMs: Date.now() - startedAt,
           ...outcome,
         });
-        after(() => persistCompletedSearch(payload!, result));
+        after(() => persistCompletedSearch(payload!, result, undefined, session?.user.id));
         const response = NextResponse.json(result);
         response.headers.set("x-request-id", requestId);
         return response;

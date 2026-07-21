@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getSearchPhase, selectDestinations, validateSearchForm, type SearchFormValues } from "./search-ui";
 import type { Destination } from "./types";
 
-const valid: SearchFormValues = { origin: { latitude: 10, longitude: 20 }, originName: "Город", radiusKm: 150, dates: ["2026-07-18", "2026-07-19"], activity: "nature", minimumTemperature: 10, maximumRainProbability: 40 };
+const valid: SearchFormValues = { origin: { latitude: 10, longitude: 20 }, originName: "Город", radiusKm: 150, maxTravelMinutes: 180, transport: "any", dates: ["2026-07-18", "2026-07-19"], activity: "nature", minimumTemperature: 10, maximumRainProbability: 40, maximumWindSpeed: 35 };
 
 function destination(id: string, score: number, distanceKm: number, estimatedDriveMinutes: number, route: Destination["routingSource"] = "routing-provider", hasForecast = true): Destination {
   return { id, name: id, coordinates: { latitude: 0, longitude: 0 }, distanceKm, estimatedDriveMinutes, routingSource: route, score, weatherScore: 50, attractionsScore: 50, travelScore: 50, preferenceScore: 50, scoreBreakdown: { weather: 50, attractions: 50, travel: 50, preference: 50, weights: { weather: .4, attractions: .2, travel: .25, preference: .15 }, weighted: { weather: 20, attractions: 10, travel: 12.5, preference: 7.5 }, total: score }, summary: "", explanation: { summary: "", reasons: [], drawback: "" }, weather: [{ date: "2026-07-18", minTemperature: null, maxTemperature: hasForecast ? 20 : null, rainProbability: null, precipitation: null, windSpeed: null, cloudCover: null, weatherCode: null, description: "" }], attractions: [], attractionsStatus: "live", source: "live" };

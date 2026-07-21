@@ -114,6 +114,12 @@ export async function searchDestinations(
     }),
   );
 
+  const maxTravelMinutes = request.maxTravelMinutes;
+  const filteredDestinations = maxTravelMinutes
+    ? destinations.filter((destination) => destination.estimatedDriveMinutes <= maxTravelMinutes)
+    : destinations;
+  if (destinations.length && !filteredDestinations.length) warnings.push("Все найденные направления превышают выбранное максимальное время в пути.");
+  if (request.transport === "public_transport") warnings.push("Маршруты общественного транспорта пока недоступны: ограничение времени проверено по дорожному маршруту.");
   const weatherFailures = weatherSettled.filter((result) => result.status === "rejected").length;
   const candidateFallback = candidates.some((candidate) => candidate.source === "fallback");
   const routingFallbacks = destinations.filter((destination) => destination.routingSource === "estimate").length;
@@ -121,19 +127,19 @@ export async function searchDestinations(
   const fallbackKinds = [candidateFallback, routingFallbacks > 0, placesFallbacks > 0].filter(Boolean).length;
   onMeasured?.({
     candidatesFound: candidates.length,
-    candidatesDisplayed: destinations.length,
+    candidatesDisplayed: filteredDestinations.length,
     providerSuccessCount: 1 + (weatherSettled.length - weatherFailures) + destinations.filter((destination) => destination.routingSource === "routing-provider").length + destinations.filter((destination) => destination.attractionsStatus === "live").length,
     providerFailureCount: weatherFailures + routingFallbacks + placesFallbacks + (candidateFallback ? 1 : 0),
     fallbackCount: routingFallbacks + placesFallbacks + (candidateFallback ? 1 : 0),
     fallbackKind: fallbackKinds > 1 ? "mixed" : candidateFallback ? "candidates" : routingFallbacks ? "routing" : placesFallbacks ? "places" : undefined,
-    routingAvailable: destinations.some((destination) => destination.routingSource === "routing-provider"),
-    placesAvailable: destinations.some((destination) => destination.attractionsStatus === "live"),
+    routingAvailable: filteredDestinations.some((destination) => destination.routingSource === "routing-provider"),
+    placesAvailable: filteredDestinations.some((destination) => destination.attractionsStatus === "live"),
     weatherAvailable: scored.length > 0,
   });
 
   return {
     searchId: request.searchId,
-    destinations: destinations.sort((a, b) => b.score - a.score),
+    destinations: filteredDestinations.sort((a, b) => b.score - a.score),
     generatedAt: new Date().toISOString(),
     warnings: [
       ...warnings,

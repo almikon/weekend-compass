@@ -25,6 +25,8 @@ export function createSearchRequestSchema(now = new Date()) {
       }),
       originName: z.string().trim().min(1).max(200).optional(),
       radiusKm: z.number().finite().min(30).max(500),
+      maxTravelMinutes: z.number().int().min(15).max(1440).optional(),
+      transport: z.enum(["car", "public_transport", "any"]).optional(),
       dates: z.array(z.string().regex(DATE_PATTERN)).min(1).max(3),
       activity: z.enum(["nature", "city", "culture"]),
       weatherPreferences: z.object({

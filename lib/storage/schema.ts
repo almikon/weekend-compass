@@ -4,9 +4,11 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   smallint,
+  text,
   timestamp,
   uniqueIndex,
   uuid,
@@ -22,11 +24,76 @@ export const analyticsEventName = pgEnum("analytics_event_name", [
 export const searchActionKind = pgEnum("search_action_kind", ["destination_opened", "destination_selected", "route_opened"]);
 export const feedbackValue = pgEnum("feedback_value", ["helpful", "not_helpful"]);
 export const feedbackReason = pgEnum("feedback_reason", ["relevant", "weather", "distance", "places", "other"]);
+export const transport = pgEnum("transport", ["car", "public_transport", "any"]);
+
+export const users = pgTable("users", {
+  id: varchar("id", { length: 128 }).primaryKey(),
+  name: varchar("name", { length: 200 }).notNull().default("Путешественник"),
+  email: varchar("email", { length: 320 }).notNull(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [uniqueIndex("users_email_uq").on(table.email)]);
+
+export const authSessions = pgTable("auth_sessions", {
+  id: varchar("id", { length: 128 }).primaryKey(),
+  token: varchar("token", { length: 255 }).notNull(),
+  userId: varchar("user_id", { length: 128 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  ipAddress: varchar("ip_address", { length: 64 }),
+  userAgent: text("user_agent"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [uniqueIndex("auth_sessions_token_uq").on(table.token), index("auth_sessions_user_idx").on(table.userId)]);
+
+export const authAccounts = pgTable("auth_accounts", {
+  id: varchar("id", { length: 128 }).primaryKey(),
+  accountId: varchar("account_id", { length: 255 }).notNull(),
+  providerId: varchar("provider_id", { length: 64 }).notNull(),
+  userId: varchar("user_id", { length: 128 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  accessToken: text("access_token"),
+  refreshToken: text("refresh_token"),
+  idToken: text("id_token"),
+  accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+  refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+  scope: text("scope"),
+  password: text("password"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [uniqueIndex("auth_accounts_provider_uq").on(table.providerId, table.accountId), index("auth_accounts_user_idx").on(table.userId)]);
+
+export const authVerifications = pgTable("auth_verifications", {
+  id: varchar("id", { length: 128 }).primaryKey(),
+  identifier: varchar("identifier", { length: 320 }).notNull(),
+  value: text("value").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index("auth_verifications_identifier_idx").on(table.identifier)]);
+
+export const userPreferences = pgTable("user_preferences", {
+  userId: varchar("user_id", { length: 128 }).primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  transport: transport("transport").notNull().default("any"),
+  maxTravelMinutes: integer("max_travel_minutes").notNull().default(180),
+  maxDistanceKm: integer("max_distance_km").notNull().default(150),
+  activities: jsonb("activities").$type<Array<"nature" | "city" | "culture">>().notNull().default(["nature"]),
+  minimumTemperature: smallint("minimum_temperature").notNull().default(14),
+  maximumRainProbability: smallint("maximum_rain_probability").notNull().default(35),
+  maximumWindSpeed: smallint("maximum_wind_speed").notNull().default(35),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  check("user_preferences_travel_minutes_check", sql`${table.maxTravelMinutes} between 15 and 1440`),
+  check("user_preferences_distance_check", sql`${table.maxDistanceKm} between 30 and 500`),
+  check("user_preferences_temperature_check", sql`${table.minimumTemperature} between -20 and 40`),
+  check("user_preferences_rain_check", sql`${table.maximumRainProbability} between 0 and 100`),
+  check("user_preferences_wind_check", sql`${table.maximumWindSpeed} between 0 and 100`),
+]);
 
 export const searches = pgTable("searches", {
   searchId: uuid("search_id").primaryKey(),
   anonymousSessionId: uuid("anonymous_session_id").notNull(),
-  userId: varchar("user_id", { length: 128 }),
+  userId: varchar("user_id", { length: 128 }).references(() => users.id, { onDelete: "set null" }),
   status: searchStatus("status").notNull().default("started"),
   activity: activity("activity"),
   radiusBand: varchar("radius_band", { length: 16 }),

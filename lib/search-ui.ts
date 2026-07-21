@@ -1,4 +1,4 @@
-import type { Activity, Destination, SearchRequest, SearchResponse } from "./types";
+import type { Activity, Destination, SearchRequest, SearchResponse, Transport } from "./types";
 
 export const FORECAST_HORIZON_DAYS = 16;
 
@@ -9,13 +9,16 @@ export interface SearchFormValues {
   origin: SearchRequest["origin"] | null;
   originName: string;
   radiusKm: number;
+  maxTravelMinutes: number;
+  transport: Transport;
   dates: [string, string];
   activity: Activity;
   minimumTemperature: number;
   maximumRainProbability: number;
+  maximumWindSpeed: number;
 }
 
-export type FormErrors = Partial<Record<"origin" | "radiusKm" | "startDate" | "endDate" | "minimumTemperature" | "maximumRainProbability", string>>;
+export type FormErrors = Partial<Record<"origin" | "radiusKm" | "maxTravelMinutes" | "startDate" | "endDate" | "minimumTemperature" | "maximumRainProbability" | "maximumWindSpeed", string>>;
 
 function isoDateAtOffset(now: Date, offset: number) {
   const date = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -31,6 +34,7 @@ export function validateSearchForm(values: SearchFormValues, now = new Date()): 
 
   if (!values.origin) errors.origin = "Выберите город из подсказок или используйте геолокацию.";
   if (values.radiusKm < 30 || values.radiusKm > 500) errors.radiusKm = "Радиус должен быть от 30 до 500 км.";
+  if (values.maxTravelMinutes < 15 || values.maxTravelMinutes > 1440) errors.maxTravelMinutes = "Время в пути должно быть от 15 минут до 24 часов.";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || startDate < earliest || startDate > latest) {
     errors.startDate = `Выберите дату от ${earliest} до ${latest}.`;
   }
@@ -43,6 +47,7 @@ export function validateSearchForm(values: SearchFormValues, now = new Date()): 
   }
   if (values.minimumTemperature < -20 || values.minimumTemperature > 40) errors.minimumTemperature = "Температура должна быть от −20 до +40 °C.";
   if (values.maximumRainProbability < 0 || values.maximumRainProbability > 100) errors.maximumRainProbability = "Вероятность дождя должна быть от 0 до 100%.";
+  if (values.maximumWindSpeed < 0 || values.maximumWindSpeed > 100) errors.maximumWindSpeed = "Скорость ветра должна быть от 0 до 100 км/ч.";
   return errors;
 }
 

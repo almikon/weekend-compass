@@ -21,7 +21,7 @@ describe("analytics event endpoint", () => {
 
   it("rejects extra sensitive fields and oversized bodies", async () => {
     const invalid = await POST(new Request("http://localhost/api/analytics/events", {
-      method: "POST", body: JSON.stringify({ ...valid, coordinates: { latitude: 1, longitude: 2 } }),
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...valid, coordinates: { latitude: 1, longitude: 2 } }),
     }));
     expect(invalid.status).toBe(400);
     const oversized = await POST(new Request("http://localhost/api/analytics/events", {

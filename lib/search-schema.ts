@@ -22,7 +22,7 @@ export function createSearchRequestSchema(now = new Date()) {
       origin: z.object({
         latitude: z.number().finite().min(-90).max(90),
         longitude: z.number().finite().min(-180).max(180),
-      }),
+      }).strict(),
       originName: z.string().trim().min(1).max(200).optional(),
       radiusKm: z.number().finite().min(30).max(500),
       maxTravelMinutes: z.number().int().min(15).max(1440).optional(),
@@ -33,8 +33,9 @@ export function createSearchRequestSchema(now = new Date()) {
         minimumTemperature: z.number().finite().min(-20).max(40),
         maximumRainProbability: z.number().finite().min(0).max(100),
         maximumWindSpeed: z.number().finite().min(0).max(100),
-      }),
+      }).strict(),
     })
+    .strict()
     .superRefine((value, context) => {
       if (new Set(value.dates).size !== value.dates.length) {
         context.addIssue({

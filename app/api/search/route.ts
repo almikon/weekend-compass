@@ -11,6 +11,11 @@ import { ANALYTICS_SCHEMA_VERSION, radiusBand } from "@/lib/analytics-events";
 import { safeTrack } from "@/lib/analytics";
 import { persistCompletedSearch } from "@/lib/storage";
 import { getOptionalSession } from "@/lib/auth";
+import { rejectCrossOriginMutation } from "@/lib/auth-guard";
+import { readJsonBody, RequestBodyError } from "@/lib/security/body";
+import { enforceRateLimit } from "@/lib/security/rate-limit";
+
+const MAX_BODY_BYTES = 16 * 1024;
 
 export async function POST(request: Request) {
   const requestId = getOrCreateRequestId(request);
@@ -20,13 +25,15 @@ export async function POST(request: Request) {
       const startedAt = Date.now();
       let payload: SearchRequest | undefined;
       try {
-        const session = await getOptionalSession(request);
-        let body: unknown;
-        try {
-          body = await request.json();
-        } catch (error) {
-          throw new InputValidationError("Тело запроса должно содержать корректный JSON", [], { cause: error });
+        if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) {
+          throw new RequestBodyError(413, "Payload too large");
         }
+        const originRejection = rejectCrossOriginMutation(request);
+        if (originRejection) return originRejection;
+        const session = await getOptionalSession(request);
+        const limited = await enforceRateLimit(request, "search", session?.user.id);
+        if (limited) return limited;
+        const body = await readJsonBody(request, MAX_BODY_BYTES);
         payload = parseSearchRequest(body);
         safeTrack({
           eventId: crypto.randomUUID(),
@@ -71,6 +78,11 @@ export async function POST(request: Request) {
         response.headers.set("x-request-id", requestId);
         return response;
       } catch (error) {
+        if (error instanceof RequestBodyError) {
+          const response = NextResponse.json({ error: error.message, requestId }, { status: error.status });
+          response.headers.set("x-request-id", requestId);
+          return response;
+        }
         if (error instanceof InputValidationError) {
           const response = NextResponse.json(
             { error: error.message, details: error.details, requestId },

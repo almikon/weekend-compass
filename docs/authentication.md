@@ -38,4 +38,4 @@ Logout удаляет текущую серверную сессию. Удале
 - OAuth secret и auth secrets — только secret store;
 - не отключать CSRF/origin checks;
 - при компрометации отозвать OAuth secret, инвалидировать sessions и ротировать `BETTER_AUTH_SECRETS`;
-- перед distributed deployment перенести rate-limit storage в общий Redis (Спринт 16).
+- distributed limiter Спринта 16 использует общий Redis; перед production задать HMAC secret, trusted-proxy contract и инфраструктурный WAF/CDN limit.

@@ -37,4 +37,19 @@ describe("parseSearchRequest", () => {
   ])("rejects %s", (_case, dates) => {
     expect(() => parseSearchRequest(request(dates), now)).toThrow(InputValidationError);
   });
+
+  it("accepts coordinate and radius boundaries", () => {
+    expect(parseSearchRequest({ ...request(["2026-07-16"]), origin: { latitude: -90, longitude: 180 }, radiusKm: 30 }, now).radiusKm).toBe(30);
+    expect(parseSearchRequest({ ...request(["2026-07-31"]), origin: { latitude: 90, longitude: -180 }, radiusKm: 500 }, now).radiusKm).toBe(500);
+  });
+
+  it.each([
+    { origin: { latitude: 91, longitude: 0 } },
+    { origin: { latitude: 0, longitude: -181 } },
+    { radiusKm: 501 },
+    { originName: "x".repeat(201) },
+    { providerUrl: "http://127.0.0.1/admin" },
+  ])("rejects out-of-range or non-allowlisted input %#", (override) => {
+    expect(() => parseSearchRequest({ ...request(["2026-07-18"]), ...override }, now)).toThrow(InputValidationError);
+  });
 });

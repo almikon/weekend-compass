@@ -13,7 +13,7 @@
 
 Сессия opaque, хранится в PostgreSQL и связывается с подписанной `HttpOnly` cookie. TTL — 7 дней, продление/rotation после 1 дня активности. Cookie: `SameSite=Lax`, `Path=/`, `Secure` в production. Cookie cache выключен, поэтому logout и удаление строки сессии инвалидируют доступ сразу. `BETTER_AUTH_SECRETS` можно использовать для неразрушающей ротации ключей.
 
-Better Auth проверяет OAuth `state`, origin и callback URL по allowlist `trustedOrigins`; CSRF/open-redirect проверки не отключаются. Custom JSON endpoints дополнительно требуют same-origin для мутаций. Auth endpoints используют встроенный process-local rate limiter; единое distributed-ограничение запланировано на Спринт 16.
+Better Auth проверяет OAuth `state`, origin и callback URL по allowlist `trustedOrigins`; CSRF/open-redirect проверки не отключаются. Custom JSON endpoints дополнительно требуют same-origin для мутаций. Спринт 16 поставил перед auth endpoints общий Redis limiter со строгим process-local fallback; встроенный limiter Better Auth сохранён как второй слой.
 
 ## Альтернативы
 

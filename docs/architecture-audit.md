@@ -120,3 +120,6 @@ HTTP route и ranking-код не импортируют ORM. `lib/storage/contr
 порты, `lib/storage/repositories.ts` содержит Drizzle-адаптеры, а миграции в
 `drizzle/` полностью создают схему. Ошибки вторичной записи безопасно логируются;
 точные координаты, текст старта и даты поездки через границу хранения не проходят.
+## Граница безопасности после Спринта 16
+
+HTTP routes вызывают единый rate-limit boundary до дорогой бизнес-логики. Redis Lua обеспечивает атомарное окно между replicas; изолированный memory store является только аварийной защитой с пониженными лимитами. Bounded body reader и Zod validation остаются transport boundary и не проникают в ranking domain.

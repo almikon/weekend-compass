@@ -27,9 +27,16 @@ Troubleshooting: `docker compose ps`, `docker compose logs postgres`; прове
 - `recommendation_feedback`: максимум один отзыв на поиск.
 - `analytics_events`: плоские allowlisted технические измерения версии 2.
 
-Точные координаты, origin text, даты поездки, погодный ответ, route geometry,
-provider DTO, URL, секреты, IP/User-Agent и полные request/response не хранятся.
+Для гостевых поисков точные координаты, origin text, даты поездки, погодный ответ,
+route geometry и полные request/response не хранятся. Для вошедшего пользователя
+`searches.request_snapshot` версии 1 хранит параметры для явного повтора, а
+`search_results.snapshot` — исторический снимок карточки. Секреты, OAuth tokens,
+provider DTO, URL и IP/User-Agent в этих snapshots не входят.
 Удаление `searches` каскадно и явно удаляет результаты, события, действия и feedback.
+
+`favorite_destinations` принадлежит пользователю, имеет уникальность
+`(user_id, destination_id)` и независимый JSON snapshot. `destination_id` —
+стабильный provider/candidate ID; имя не участвует в идентичности.
 
 ## Retention cleanup
 

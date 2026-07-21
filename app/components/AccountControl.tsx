@@ -10,7 +10,9 @@ export function AccountControl() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).has("authError")) queueMicrotask(() => setError("Вход не завершён. Попробуйте ещё раз."));
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("authError")) queueMicrotask(() => setError("Вход не завершён. Попробуйте ещё раз."));
+    else if (params.has("loginRequired")) queueMicrotask(() => setError("Войдите, чтобы открыть избранное и историю."));
     fetch("/api/auth/get-session", { cache: "no-store" })
       .then(async (response) => response.ok ? response.json() : null)
       .then(setSession)
@@ -37,7 +39,7 @@ export function AccountControl() {
   }
 
   return <div className="account-control">
-    {session ? <><a href="/profile">Профиль</a><button type="button" onClick={signOut}>Выйти</button></> : <button type="button" disabled={loading} onClick={signIn}>{loading ? "…" : "Войти через GitHub"}</button>}
+    {session ? <><a href="/saved">Избранное и история</a><a href="/profile">Профиль</a><button type="button" onClick={signOut}>Выйти</button></> : <button type="button" disabled={loading} onClick={signIn}>{loading ? "…" : "Войти через GitHub"}</button>}
     {error && <span role="alert">{error}</span>}
   </div>;
 }

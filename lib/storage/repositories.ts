@@ -11,9 +11,12 @@ import type {
   SearchRepository,
   ProfileRepository,
   UserDataExport,
+  SavedTripsRepository,
+  FavoriteItem,
+  HistoryItem,
 } from "./contracts";
 import type { AppDatabase } from "./client";
-import { analyticsEvents, recommendationFeedback, searchActions, searchResults, searches, userPreferences, users } from "./schema";
+import { analyticsEvents, favoriteDestinations, recommendationFeedback, searchActions, searchResults, searches, userPreferences, users } from "./schema";
 import type { ProfilePreferences } from "../profile";
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
@@ -47,6 +50,7 @@ function resultRow(searchId: string, destination: Destination, rank: number) {
     routingSource: destination.routingSource,
     attractionsStatus: destination.attractionsStatus,
     weatherAvailable: destination.weather.length > 0,
+    snapshot: destination,
   } as const;
 }
 
@@ -65,6 +69,8 @@ export class DrizzleSearchRepository implements SearchRepository {
         activity: request.activity,
         radiusBand: radiusBand(request.radiusKm),
         tripLengthBand: String(request.dates.length),
+        requestSchemaVersion: 1,
+        requestSnapshot: request,
         createdAt: completedAt,
         completedAt,
         expiresAt: expiresAt(completedAt),
@@ -80,6 +86,8 @@ export class DrizzleSearchRepository implements SearchRepository {
           activity: request.activity,
           radiusBand: radiusBand(request.radiusKm),
           tripLengthBand: String(request.dates.length),
+          requestSchemaVersion: 1,
+          requestSnapshot: request,
           completedAt,
           expiresAt: expiresAt(completedAt),
         },
@@ -91,6 +99,104 @@ export class DrizzleSearchRepository implements SearchRepository {
         await tx.insert(searchResults).values(response.destinations.map((destination, index) => resultRow(request.searchId, destination, index + 1)));
       }
     });
+  }
+}
+
+function favoriteRow(row: typeof favoriteDestinations.$inferSelect): FavoriteItem {
+  return {
+    destinationId: row.destinationId,
+    destination: row.destinationSnapshot as Destination,
+    sourceSearchId: row.sourceSearchId,
+    sourceGeneratedAt: row.sourceGeneratedAt.toISOString(),
+    savedAt: row.createdAt.toISOString(),
+    stale: true,
+  };
+}
+
+export function refreshedRepeatRequest(snapshot: unknown, now = new Date()): SearchRequest | null {
+  if (!snapshot || typeof snapshot !== "object") return null;
+  const value = snapshot as Partial<SearchRequest>;
+  if (!value.origin || typeof value.radiusKm !== "number" || !value.activity || !value.weatherPreferences) return null;
+  const count = Array.isArray(value.dates) ? Math.min(3, Math.max(1, value.dates.length)) : 2;
+  const start = new Date(now);
+  start.setHours(12, 0, 0, 0);
+  start.setDate(start.getDate() + Math.max(1, (6 - start.getDay() + 7) % 7));
+  const dates = Array.from({ length: count }, (_, index) => {
+    const date = new Date(start);
+    date.setDate(start.getDate() + index);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  });
+  return { ...value, searchId: crypto.randomUUID(), anonymousSessionId: crypto.randomUUID(), dates } as SearchRequest;
+}
+
+export class DrizzleSavedTripsRepository implements SavedTripsRepository {
+  constructor(private readonly db: AppDatabase) {}
+
+  async addFavorite(ownerId: string, searchId: string, destinationId: string): Promise<FavoriteItem | null> {
+    const [source] = await this.db.select({ snapshot: searchResults.snapshot, generatedAt: searches.completedAt })
+      .from(searchResults).innerJoin(searches, eq(searchResults.searchId, searches.searchId))
+      .where(and(eq(searches.userId, ownerId), eq(searches.searchId, searchId), eq(searchResults.destinationId, destinationId))).limit(1);
+    if (!source?.snapshot || !source.generatedAt) return null;
+    const [row] = await this.db.insert(favoriteDestinations).values({
+      userId: ownerId, destinationId, destinationSnapshot: source.snapshot,
+      sourceSearchId: searchId, sourceGeneratedAt: source.generatedAt,
+    }).onConflictDoUpdate({
+      target: [favoriteDestinations.userId, favoriteDestinations.destinationId],
+      set: { destinationSnapshot: source.snapshot, sourceSearchId: searchId, sourceGeneratedAt: source.generatedAt, updatedAt: new Date() },
+    }).returning();
+    return favoriteRow(row);
+  }
+
+  async removeFavorite(ownerId: string, destinationId: string): Promise<boolean> {
+    const rows = await this.db.delete(favoriteDestinations).where(and(eq(favoriteDestinations.userId, ownerId), eq(favoriteDestinations.destinationId, destinationId))).returning({ id: favoriteDestinations.id });
+    return rows.length > 0;
+  }
+
+  async listFavorites(ownerId: string): Promise<FavoriteItem[]> {
+    const rows = await this.db.select().from(favoriteDestinations).where(eq(favoriteDestinations.userId, ownerId)).orderBy(desc(favoriteDestinations.updatedAt)).limit(200);
+    return rows.map(favoriteRow);
+  }
+
+  async listHistory(ownerId: string, cursor?: string, limit = 20): Promise<{ items: HistoryItem[]; nextCursor: string | null }> {
+    const pageSize = Number.isInteger(limit) ? Math.min(50, Math.max(1, limit)) : 20;
+    const [cursorTimestamp, cursorId] = cursor?.split("|") ?? [];
+    const cursorDate = cursorTimestamp ? new Date(cursorTimestamp) : null;
+    const cursorFilter = cursorDate && !Number.isNaN(cursorDate.getTime())
+      ? cursorId
+        ? or(lt(searches.createdAt, cursorDate), and(eq(searches.createdAt, cursorDate), lt(searches.searchId, cursorId)))
+        : lt(searches.createdAt, cursorDate)
+      : null;
+    const predicate = cursorFilter
+      ? and(eq(searches.userId, ownerId), cursorFilter)
+      : eq(searches.userId, ownerId);
+    const rows = await this.db.select().from(searches).where(predicate).orderBy(desc(searches.createdAt), desc(searches.searchId)).limit(pageSize + 1);
+    const page = rows.slice(0, pageSize);
+    const ids = page.map((row) => row.searchId);
+    const results = ids.length ? await this.db.select({ searchId: searchResults.searchId, destinationId: searchResults.destinationId, name: searchResults.name, country: searchResults.country, score: searchResults.score })
+      .from(searchResults).where(inArray(searchResults.searchId, ids)).orderBy(searchResults.rank) : [];
+    const items: HistoryItem[] = page.map((row) => ({
+      searchId: row.searchId, activity: row.activity, generatedAt: (row.completedAt ?? row.createdAt).toISOString(),
+      expiresAt: row.expiresAt.toISOString(), stale: true,
+      results: results.filter((result) => result.searchId === row.searchId).map(({ searchId: _id, ...result }) => result),
+    }));
+    return { items, nextCursor: rows.length > pageSize ? `${page.at(-1)!.createdAt.toISOString()}|${page.at(-1)!.searchId}` : null };
+  }
+
+  async deleteHistory(ownerId: string, searchId: string): Promise<boolean> {
+    const rows = await this.db.delete(searches).where(and(eq(searches.userId, ownerId), eq(searches.searchId, searchId))).returning({ id: searches.searchId });
+    return rows.length > 0;
+  }
+
+  async clearHistory(ownerId: string): Promise<number> {
+    const rows = await this.db.delete(searches).where(eq(searches.userId, ownerId)).returning({ id: searches.searchId });
+    return rows.length;
+  }
+
+  async getRepeatRequest(ownerId: string, searchId: string): Promise<SearchRequest | null> {
+    const [row] = await this.db.select({ version: searches.requestSchemaVersion, snapshot: searches.requestSnapshot }).from(searches)
+      .where(and(eq(searches.userId, ownerId), eq(searches.searchId, searchId))).limit(1);
+    if (!row || row.version !== 1) return null;
+    return refreshedRepeatRequest(row.snapshot);
   }
 }
 
@@ -135,11 +241,18 @@ export class DrizzleProfileRepository implements ProfileRepository {
       name: searchResults.name, country: searchResults.country, score: searchResults.score,
       distanceBand: searchResults.distanceBand, createdAt: searchResults.createdAt,
     }).from(searchResults).where(inArray(searchResults.searchId, searchIds)) : [];
+    const favorites = await this.db.select({
+      destinationId: favoriteDestinations.destinationId,
+      destinationSnapshot: favoriteDestinations.destinationSnapshot,
+      sourceGeneratedAt: favoriteDestinations.sourceGeneratedAt,
+      createdAt: favoriteDestinations.createdAt,
+    }).from(favoriteDestinations).where(eq(favoriteDestinations.userId, ownerId)).orderBy(desc(favoriteDestinations.createdAt));
     return {
       schemaVersion: 1,
       exportedAt: new Date().toISOString(),
       account: { ...account, createdAt: account.createdAt.toISOString() },
       preferences,
+      favorites: favorites.map((favorite) => ({ ...favorite, sourceGeneratedAt: favorite.sourceGeneratedAt.toISOString(), createdAt: favorite.createdAt.toISOString() })),
       searches: ownedSearches.map((search) => ({
         ...search,
         createdAt: search.createdAt.toISOString(),

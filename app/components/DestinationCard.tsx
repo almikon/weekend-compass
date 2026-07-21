@@ -3,6 +3,7 @@ import { getAttractionsPresentation } from "@/lib/attractions-presentation";
 import { buildOpenStreetMapRouteUrl } from "@/lib/map-comparison";
 import type { Coordinates, Destination } from "@/lib/types";
 import { trackClientEvent } from "@/lib/client-analytics";
+import { FavoriteButton } from "./FavoriteButton";
 
 function weatherIcon(code: number | null) {
   if (code === null) return "◇";
@@ -44,6 +45,7 @@ export function DestinationCard({ searchId, origin, destination, index, selected
     <div className="forecast" aria-label="Прогноз погоды">{destination.weather.map((day) => <div key={day.date}><span>{new Intl.DateTimeFormat("ru-RU", { weekday: "short" }).format(new Date(`${day.date}T12:00:00`))}</span><i aria-hidden="true">{weatherIcon(day.weatherCode)}</i><b>{day.maxTemperature === null ? "—" : `${day.maxTemperature > 0 ? "+" : ""}${day.maxTemperature}°`}</b><small>{day.rainProbability === null ? "нет данных" : `дождь ${day.rainProbability}%`}</small></div>)}</div>
     <div className={`attractions ${destination.attractionsStatus}`}><h4>{attractions.title}</h4><small>{attractions.note}</small>{destination.attractions.slice(0, 3).map((item) => <span key={item.name}>• {item.name}</span>)}</div>
     <div className="card-actions">
+      <FavoriteButton searchId={searchId} destinationId={destination.id}/>
       <button className="map-select" type="button" aria-pressed={selected} onClick={() => onSelect(destination.id)}>{selected ? "Выбрано на карте" : "Выбрать на карте"}</button>
       {origin && <a className="map-link" target="_blank" rel="noreferrer" onClick={() => {
         trackClientEvent({ eventName: "destination_opened", searchId, destinationId: destination.id });

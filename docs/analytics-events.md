@@ -29,6 +29,8 @@ and trip duration are represented only as `radiusBand` and `tripLengthBand`.
 | `search_failed` | `durationMs`, fixed `failureStage` |
 | `destination_opened`, `destination_selected`, `route_opened` | opaque `destinationId` |
 | `recommendation_feedback_submitted` | helpful/not-helpful and optional fixed reason |
+| `favorite_saved`, `favorite_removed` | opaque `destinationId` |
+| `search_repeated` | fresh search ID; no saved forecast or query details |
 
 No cost field is emitted because the current free/public providers do not offer
 a justified per-request price model.

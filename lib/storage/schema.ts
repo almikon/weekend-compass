@@ -20,6 +20,7 @@ export const activity = pgEnum("activity", ["nature", "city", "culture"]);
 export const analyticsEventName = pgEnum("analytics_event_name", [
   "search_started", "search_completed", "search_empty", "search_failed",
   "destination_opened", "destination_selected", "route_opened", "recommendation_feedback_submitted",
+  "favorite_saved", "favorite_removed", "search_repeated",
 ]);
 export const searchActionKind = pgEnum("search_action_kind", ["destination_opened", "destination_selected", "route_opened"]);
 export const feedbackValue = pgEnum("feedback_value", ["helpful", "not_helpful"]);
@@ -99,6 +100,8 @@ export const searches = pgTable("searches", {
   radiusBand: varchar("radius_band", { length: 16 }),
   tripLengthBand: varchar("trip_length_band", { length: 8 }),
   selectedDestinationId: varchar("selected_destination_id", { length: 120 }),
+  requestSchemaVersion: smallint("request_schema_version"),
+  requestSnapshot: jsonb("request_snapshot"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   completedAt: timestamp("completed_at", { withTimezone: true }),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
@@ -122,6 +125,7 @@ export const searchResults = pgTable("search_results", {
   routingSource: varchar("routing_source", { length: 32 }).notNull(),
   attractionsStatus: varchar("attractions_status", { length: 16 }).notNull(),
   weatherAvailable: boolean("weather_available").notNull(),
+  snapshot: jsonb("snapshot"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   uniqueIndex("search_results_destination_uq").on(table.searchId, table.destinationId),
@@ -132,6 +136,20 @@ export const searchResults = pgTable("search_results", {
   check("search_results_distance_band_check", sql`${table.distanceBand} in ('0-49', '50-99', '100-249', '250-500', '500+')`),
   check("search_results_routing_source_check", sql`${table.routingSource} in ('estimate', 'routing-provider')`),
   check("search_results_attractions_status_check", sql`${table.attractionsStatus} in ('live', 'partial', 'fallback')`),
+]);
+
+export const favoriteDestinations = pgTable("favorite_destinations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: varchar("user_id", { length: 128 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  destinationId: varchar("destination_id", { length: 120 }).notNull(),
+  destinationSnapshot: jsonb("destination_snapshot").notNull(),
+  sourceSearchId: uuid("source_search_id"),
+  sourceGeneratedAt: timestamp("source_generated_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("favorite_destinations_user_destination_uq").on(table.userId, table.destinationId),
+  index("favorite_destinations_user_created_idx").on(table.userId, table.createdAt),
 ]);
 
 export const analyticsEvents = pgTable("analytics_events", {

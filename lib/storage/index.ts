@@ -4,7 +4,7 @@ import { logServer } from "../logger";
 import type { SearchRequest, SearchResponse } from "../types";
 import type { SearchRepository } from "./contracts";
 import { getDatabase } from "./client";
-import { DrizzleAnalyticsEventRepository, DrizzleProfileRepository, DrizzleRetentionRepository, DrizzleSearchRepository } from "./repositories";
+import { DrizzleAnalyticsEventRepository, DrizzleProfileRepository, DrizzleRetentionRepository, DrizzleSavedTripsRepository, DrizzleSearchRepository } from "./repositories";
 
 let repositories: ReturnType<typeof createRepositories> | undefined;
 
@@ -15,6 +15,7 @@ function createRepositories() {
     searches: new DrizzleSearchRepository(db),
     retention: new DrizzleRetentionRepository(db),
     profiles: new DrizzleProfileRepository(db),
+    savedTrips: new DrizzleSavedTripsRepository(db),
   };
 }
 

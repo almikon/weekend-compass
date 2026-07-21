@@ -20,6 +20,11 @@
 
 Owner ID никогда не читается из body. Repository получает его только из проверенной сессии. Экспорт не содержит OAuth tokens, session tokens, IP, User-Agent, analytics events, request IDs или логов.
 
+То же правило применяется к `/api/favorites` и `/api/history`: favorite snapshot
+создаётся только из результата собственного поиска, а чтение, удаление, очистка
+и repeat всегда содержат owner predicate. Для чужого ID возвращается тот же
+`404`, что и для отсутствующего.
+
 ## Privacy и жизненный цикл
 
 Хранятся email GitHub, provider/account IDs, необязательные provider name/image, opaque session и настройки поездок. Телефон, адрес, дата рождения, точные координаты профиля, IP и User-Agent не собираются. Поиск хранится в privacy-minimized виде, как описано в `docs/database.md`.

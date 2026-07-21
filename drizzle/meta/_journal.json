@@ -15,6 +15,13 @@
       "when": 1784608001499,
       "tag": "0001_clever_ricochet",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1784609089826,
+      "tag": "0002_petite_tomas",
+      "breakpoints": true
     }
   ]
 }

@@ -6,9 +6,9 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AnalyticsEvent } from "../analytics-events";
 import type { Destination, SearchRequest, SearchResponse } from "../types";
-import { analyticsEvents, authAccounts, authSessions, recommendationFeedback, searchActions, searchResults, searches, userPreferences, users } from "./schema";
+import { analyticsEvents, authAccounts, authSessions, favoriteDestinations, recommendationFeedback, searchActions, searchResults, searches, userPreferences, users } from "./schema";
 import * as schema from "./schema";
-import { DrizzleAnalyticsEventRepository, DrizzleProfileRepository, DrizzleRetentionRepository, DrizzleSearchRepository } from "./repositories";
+import { DrizzleAnalyticsEventRepository, DrizzleProfileRepository, DrizzleRetentionRepository, DrizzleSavedTripsRepository, DrizzleSearchRepository } from "./repositories";
 
 const url = process.env.DATABASE_TEST_URL;
 const integration = describe.skipIf(!url);
@@ -52,6 +52,7 @@ integration("PostgreSQL repositories", () => {
   let analyticsRepository: DrizzleAnalyticsEventRepository;
   let retentionRepository: DrizzleRetentionRepository;
   let profileRepository: DrizzleProfileRepository;
+  let savedTripsRepository: DrizzleSavedTripsRepository;
 
   beforeAll(async () => {
     const parsed = new URL(url!);
@@ -64,6 +65,7 @@ integration("PostgreSQL repositories", () => {
     analyticsRepository = new DrizzleAnalyticsEventRepository(db);
     retentionRepository = new DrizzleRetentionRepository(db);
     profileRepository = new DrizzleProfileRepository(db);
+    savedTripsRepository = new DrizzleSavedTripsRepository(db);
   }, 30_000);
 
   afterAll(async () => pool?.end());
@@ -148,5 +150,34 @@ integration("PostgreSQL repositories", () => {
     expect(await profileRepository.deleteAccount("delete-me")).toBe(false);
     expect(await db.select().from(authSessions).where(eq(authSessions.userId, "delete-me"))).toHaveLength(0);
     expect((await db.select().from(searches).where(eq(searches.searchId, input.searchId)))[0].userId).toBeNull();
+  });
+
+  it("keeps favorites unique and isolated by owner", async () => {
+    await db.insert(users).values([{ id: "favorite-a", name: "A", email: "favorite-a@example.test" }, { id: "favorite-b", name: "B", email: "favorite-b@example.test" }]);
+    const input = request();
+    await searchRepository.saveCompletedSearch(input, response(input.searchId), "favorite-a");
+    expect(await savedTripsRepository.addFavorite("favorite-b", input.searchId, "city-1")).toBeNull();
+    await savedTripsRepository.addFavorite("favorite-a", input.searchId, "city-1");
+    await savedTripsRepository.addFavorite("favorite-a", input.searchId, "city-1");
+    expect(await db.select().from(favoriteDestinations).where(eq(favoriteDestinations.userId, "favorite-a"))).toHaveLength(1);
+    expect(await savedTripsRepository.listFavorites("favorite-b")).toEqual([]);
+    expect(await savedTripsRepository.removeFavorite("favorite-a", "city-1")).toBe(true);
+    expect(await savedTripsRepository.removeFavorite("favorite-a", "city-1")).toBe(false);
+  });
+
+  it("paginates, repeats and deletes only owned history", async () => {
+    await db.insert(users).values([{ id: "history-a", name: "A", email: "history-a@example.test" }, { id: "history-b", name: "B", email: "history-b@example.test" }]);
+    const first = request(); const second = request(); const foreign = request();
+    await searchRepository.saveCompletedSearch(first, response(first.searchId), "history-a");
+    await searchRepository.saveCompletedSearch(second, response(second.searchId), "history-a");
+    await searchRepository.saveCompletedSearch(foreign, response(foreign.searchId), "history-b");
+    const page = await savedTripsRepository.listHistory("history-a", undefined, 1);
+    expect(page.items).toHaveLength(1); expect(page.nextCursor).not.toBeNull();
+    expect(await savedTripsRepository.getRepeatRequest("history-b", first.searchId)).toBeNull();
+    expect((await savedTripsRepository.getRepeatRequest("history-a", first.searchId))?.searchId).not.toBe(first.searchId);
+    expect(await savedTripsRepository.deleteHistory("history-b", first.searchId)).toBe(false);
+    expect(await savedTripsRepository.deleteHistory("history-a", first.searchId)).toBe(true);
+    expect(await savedTripsRepository.clearHistory("history-a")).toBe(1);
+    expect((await savedTripsRepository.listHistory("history-b")).items).toHaveLength(1);
   });
 });

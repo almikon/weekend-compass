@@ -2,9 +2,38 @@ import type { AnalyticsEvent } from "../analytics-events";
 import type { AnalyticsMetrics } from "../analytics-metrics";
 import type { SearchRequest, SearchResponse } from "../types";
 import type { ProfilePreferences } from "../profile";
+import type { Destination } from "../types";
 
 export interface SearchRepository {
   saveCompletedSearch(request: SearchRequest, response: SearchResponse, ownerId?: string): Promise<void>;
+}
+
+export interface FavoriteItem {
+  destinationId: string;
+  destination: Destination;
+  sourceSearchId: string | null;
+  sourceGeneratedAt: string;
+  savedAt: string;
+  stale: true;
+}
+
+export interface HistoryItem {
+  searchId: string;
+  activity: string | null;
+  generatedAt: string;
+  expiresAt: string;
+  stale: true;
+  results: Array<{ destinationId: string; name: string; country: string | null; score: number }>;
+}
+
+export interface SavedTripsRepository {
+  addFavorite(ownerId: string, searchId: string, destinationId: string): Promise<FavoriteItem | null>;
+  removeFavorite(ownerId: string, destinationId: string): Promise<boolean>;
+  listFavorites(ownerId: string): Promise<FavoriteItem[]>;
+  listHistory(ownerId: string, cursor?: string, limit?: number): Promise<{ items: HistoryItem[]; nextCursor: string | null }>;
+  deleteHistory(ownerId: string, searchId: string): Promise<boolean>;
+  clearHistory(ownerId: string): Promise<number>;
+  getRepeatRequest(ownerId: string, searchId: string): Promise<SearchRequest | null>;
 }
 
 export interface UserDataExport {
@@ -13,6 +42,7 @@ export interface UserDataExport {
   account: { id: string; email: string; createdAt: string };
   preferences: ProfilePreferences | null;
   searches: Array<Record<string, unknown>>;
+  favorites: Array<Record<string, unknown>>;
 }
 
 export interface ProfileRepository {

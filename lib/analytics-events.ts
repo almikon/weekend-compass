@@ -54,12 +54,18 @@ const feedbackSubmitted = z.object({
   feedbackValue: z.enum(["helpful", "not_helpful"]),
   feedbackReason: z.enum(["relevant", "weather", "distance", "places", "other"]).optional(),
 }).strict();
+const favoriteSaved = z.object({ ...common, eventName: z.literal("favorite_saved"), destinationId }).strict();
+const favoriteRemoved = z.object({ ...common, eventName: z.literal("favorite_removed"), destinationId }).strict();
+const searchRepeated = z.object({ ...common, eventName: z.literal("search_repeated") }).strict();
 
 export const clientAnalyticsEventSchema = z.discriminatedUnion("eventName", [
   destinationOpened,
   destinationSelected,
   routeOpened,
   feedbackSubmitted,
+  favoriteSaved,
+  favoriteRemoved,
+  searchRepeated,
 ]);
 
 export const analyticsEventSchema = z.discriminatedUnion("eventName", [
@@ -71,6 +77,9 @@ export const analyticsEventSchema = z.discriminatedUnion("eventName", [
   destinationSelected,
   routeOpened,
   feedbackSubmitted,
+  favoriteSaved,
+  favoriteRemoved,
+  searchRepeated,
 ]);
 
 export type AnalyticsEvent = z.infer<typeof analyticsEventSchema>;

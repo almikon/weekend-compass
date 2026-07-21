@@ -26,6 +26,15 @@ export default function Home() {
   const visibleDestinations = useMemo(() => response ? selectDestinations(response.destinations, viewOptions) : [], [response, viewOptions]);
 
   useEffect(() => () => requestRef.current?.controller.abort(), []);
+  useEffect(() => {
+    const stored = sessionStorage.getItem("weekend-compass.repeated-search");
+    if (!stored) return;
+    sessionStorage.removeItem("weekend-compass.repeated-search");
+    try {
+      const value = JSON.parse(stored) as { request: SearchRequest; response: SearchResponse };
+      queueMicrotask(() => { setSuccessfulRequest(value.request); setResponse(value.response); setPhase(getSearchPhase(value.response)); });
+    } catch { /* Ignore an incompatible client snapshot. */ }
+  }, []);
   const effectiveSelectedDestinationId = resolveSelectedDestinationId(selectedDestinationId, visibleDestinations);
 
   const selectDestination = useCallback((id: string, focusCard = false) => {

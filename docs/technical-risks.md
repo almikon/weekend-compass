@@ -30,6 +30,8 @@
 
 | R-17 | Снижен | PostgreSQL sink реализован, но при отсутствующем `DATABASE_URL` используется временный in-memory fallback | В неправильно настроенном окружении события теряются при рестарте | Sprint 12: миграции, durable sink, retention cleanup; health/monitoring конфигурации усилить в Спринте 19 |
 | R-18 | Высокий | Production PostgreSQL provider и проверенный restore ещё не выбраны | Потеря данных или длительный RTO при аварии | Перед production выбрать managed provider с PITR, настроить ежедневный backup и ежеквартальный restore-test по `docs/database.md` |
+| R-19 | Средний | Для повторного поиска аккаунта хранится versioned snapshot с координатами старта и датами | Рост объёма персональных данных и последствия утечки БД | 90-дневный retention, owner predicates, экспорт/удаление аккаунта; до production добавить field-level threat review |
+| R-20 | Средний | Стабильность избранного зависит от namespace ID внешнего provider/candidate generator | После смены провайдера одно место может получить новый ID | Версионировать namespace при смене provider и подготовить миграцию по координатам/стране без локализованного имени |
 
 ## Правила пересмотра
 

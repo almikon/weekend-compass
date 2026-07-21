@@ -7,6 +7,11 @@ import type {
   AttractionResult,
   DestinationCandidate,
 } from "./types";
+import type { CachePort } from "./cache/cache-port";
+import { cacheKeys } from "./cache/keys";
+import { readThrough } from "./cache/read-through";
+import { attractionResultSchema } from "./cache/schemas";
+import { recordCacheMetric } from "./cache/metrics";
 
 export interface AttractionsServiceOptions {
   maxConcurrency?: number;
@@ -15,6 +20,7 @@ export interface AttractionsServiceOptions {
   maxCacheEntries?: number;
   limit?: number;
   now?: () => number;
+  l2Cache?: CachePort;
 }
 
 interface CacheEntry {
@@ -205,23 +211,40 @@ export function createAttractionsService(
       if (cached && cached.expiresAt > now()) {
         cache.delete(key);
         cache.set(key, cached);
+        recordCacheMetric("places", "hit");
+        recordCacheMetric("places", "providerCallSaved");
         return cached.value;
       }
-      if (cached) cache.delete(key);
+      if (cached) { cache.delete(key); recordCacheMetric("places", "stale"); }
 
       const existing = inFlight.get(key);
-      if (existing) return existing;
+      if (existing) {
+        recordCacheMetric("places", "providerCallSaved");
+        return existing;
+      }
 
       const request = (async () => {
         try {
-          const raw = await withConcurrency(() => primary.findAttractions(candidate));
-          const normalized = normalizeAttractions(raw, activity, limit);
-          const result = normalized.items.length ? normalized : fallbackIdeas(candidate, activity);
+          const load = async () => {
+            const raw = await withConcurrency(() => primary.findAttractions(candidate));
+            const normalized = normalizeAttractions(raw, activity, limit);
+            return normalized.items.length ? normalized : fallbackIdeas(candidate, activity);
+          };
+          const result = options.l2Cache ? await readThrough({
+            cache: options.l2Cache,
+            kind: "places",
+            key: cacheKeys.places(candidate.latitude, candidate.longitude, activity),
+            ttlMs: (value) => value.status === "fallback" ? fallbackCacheTtlMs : cacheTtlMs,
+            schema: attractionResultSchema,
+            load,
+          }) : await load();
+          if (result.status === "fallback") recordCacheMetric("places", "fallback");
           store(key, result);
           return result;
         } catch (error) {
           if (error instanceof ProviderError && error.code === "REQUEST_CANCELLED") throw error;
           const fallback = fallbackIdeas(candidate, activity);
+          recordCacheMetric("places", "fallback");
           store(key, fallback);
           return fallback;
         } finally {

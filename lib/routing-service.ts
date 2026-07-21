@@ -2,12 +2,19 @@ import { ProviderError } from "./errors";
 import { estimateDriveMinutes, estimateRoadDistanceKm } from "./geo";
 import type { RoutingProvider } from "./provider-ports";
 import type { Coordinates, DestinationCandidate, RouteEstimate } from "./types";
+import type { CachePort } from "./cache/cache-port";
+import { cacheKeys } from "./cache/keys";
+import { readThrough } from "./cache/read-through";
+import { routeSchema } from "./cache/schemas";
+import { recordCacheMetric } from "./cache/metrics";
 
 export interface RoutingServiceOptions {
   maxConcurrency?: number;
   cacheTtlMs?: number;
+  fallbackCacheTtlMs?: number;
   maxCacheEntries?: number;
   now?: () => number;
+  l2Cache?: CachePort;
 }
 
 interface CacheEntry {
@@ -75,9 +82,11 @@ export function createRoutingService(
 ): RoutingProvider {
   const maxConcurrency = Math.max(1, Math.floor(options.maxConcurrency ?? 3));
   const cacheTtlMs = Math.max(0, options.cacheTtlMs ?? 30 * 60 * 1000);
+  const fallbackCacheTtlMs = Math.max(0, options.fallbackCacheTtlMs ?? 5 * 60 * 1000);
   const maxCacheEntries = Math.max(1, Math.floor(options.maxCacheEntries ?? 500));
   const now = options.now ?? Date.now;
   const cache = new Map<string, CacheEntry>();
+  const inFlight = new Map<string, Promise<RouteEstimate>>();
   const queue: Array<() => void> = [];
   let active = 0;
 
@@ -95,9 +104,10 @@ export function createRoutingService(
   }
 
   function store(key: string, value: RouteEstimate) {
-    if (cacheTtlMs === 0) return;
+    const ttlMs = value.source === "estimate" ? fallbackCacheTtlMs : cacheTtlMs;
+    if (ttlMs === 0) return;
     cache.delete(key);
-    cache.set(key, { value, expiresAt: now() + cacheTtlMs });
+    cache.set(key, { value, expiresAt: now() + ttlMs });
     while (cache.size > maxCacheEntries) {
       const oldestKey = cache.keys().next().value as string | undefined;
       if (oldestKey === undefined) break;
@@ -112,21 +122,43 @@ export function createRoutingService(
       if (cached && cached.expiresAt > now()) {
         cache.delete(key);
         cache.set(key, cached);
+        recordCacheMetric("route", "hit");
+        recordCacheMetric("route", "providerCallSaved");
         return cached.value;
       }
-      if (cached) cache.delete(key);
+      if (cached) { cache.delete(key); recordCacheMetric("route", "stale"); }
 
-      try {
-        const route = await withConcurrency(() => primary.estimate(origin, candidate));
-        const normalized = validateRoute(route);
-        store(key, normalized);
-        return normalized;
-      } catch (error) {
-        if (error instanceof ProviderError && error.code === "REQUEST_CANCELLED") throw error;
-        const fallback = createFallbackRouteEstimate(candidate);
-        store(key, fallback);
-        return fallback;
+      const activeRequest = inFlight.get(key);
+      if (activeRequest) {
+        recordCacheMetric("route", "providerCallSaved");
+        return activeRequest;
       }
+
+      const request = (async () => {
+        try {
+          const route = await withConcurrency(() => options.l2Cache ? readThrough({
+            cache: options.l2Cache,
+            kind: "route",
+            key: cacheKeys.route(origin.latitude, origin.longitude, candidate.latitude, candidate.longitude),
+            ttlMs: cacheTtlMs,
+            schema: routeSchema,
+            load: () => primary.estimate(origin, candidate),
+          }) : primary.estimate(origin, candidate));
+          const normalized = validateRoute(route);
+          store(key, normalized);
+          return normalized;
+        } catch (error) {
+          if (error instanceof ProviderError && error.code === "REQUEST_CANCELLED") throw error;
+          const fallback = createFallbackRouteEstimate(candidate);
+          recordCacheMetric("route", "fallback");
+          store(key, fallback);
+          return fallback;
+        } finally {
+          inFlight.delete(key);
+        }
+      })();
+      inFlight.set(key, request);
+      return request;
     },
   };
 }

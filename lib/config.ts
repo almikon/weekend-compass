@@ -11,6 +11,7 @@ export interface ProviderConfigurationHealth {
     openTripMap: { configured: boolean; optional: true };
   };
   userAgent: { configured: boolean };
+  cache: { mode: "redis" | "process-local"; required: false };
 }
 
 export function getServerConfig() {
@@ -50,5 +51,6 @@ export function getProviderConfigurationHealth(): ProviderConfigurationHealth {
       openTripMap: { configured: openTripMapConfigured, optional: true },
     },
     userAgent: { configured: Boolean(config.userAgent) },
+    cache: { mode: process.env.REDIS_URL?.trim() ? "redis" : "process-local", required: false },
   };
 }

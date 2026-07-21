@@ -100,6 +100,10 @@ src/
 
 Полный реестр рисков находится в `docs/technical-risks.md`, интеграций — в `docs/external-apis.md`.
 
+## Граница кэширования после Спринта 15
+
+Provider services сначала читают bounded process-local L1, затем общий `CachePort` L2. Redis adapter и ключи находятся в `lib/cache/`; ranking/domain modules не импортируют Redis API. На L2 miss используется lease lock, а недоступный Redis прозрачно превращается в miss с circuit breaker. Детали TTL и инвалидации: [`caching.md`](caching.md).
+
 ## Граница хранения после Спринта 12
 
 ```text

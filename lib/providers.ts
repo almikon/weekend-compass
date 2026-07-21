@@ -18,6 +18,11 @@ import { createRoutingService } from "./routing-service";
 import { createAttractionsService } from "./attractions-service";
 import { getRequestSignal } from "./request-context";
 import { logServer } from "./logger";
+import { getSharedCache } from "./cache/redis-cache";
+import { cacheKeys } from "./cache/keys";
+import { readThrough } from "./cache/read-through";
+import { candidatesSchema, geocodingResultsSchema } from "./cache/schemas";
+import { recordCacheMetric } from "./cache/metrics";
 import type {
   Coordinates,
   DailyForecast,
@@ -309,17 +314,25 @@ export function adaptOsrmRouteResponse(input: unknown) {
 
 export const geocodingProvider: GeocodingProvider = {
   async search(query) {
-    const params = new URLSearchParams({ name: query, count: "8", language: "ru", format: "json" });
-    const data = await fetchProviderJson(
-      `https://geocoding-api.open-meteo.com/v1/search?${params}`,
-      "open-meteo-geocoding",
-    );
-    return adaptGeocodingResponse(data);
+    return readThrough({
+      cache: getSharedCache(), kind: "geocode", key: cacheKeys.geocode(query),
+      ttlMs: (value) => value.length ? 24 * 60 * 60 * 1000 : 5 * 60 * 1000,
+      schema: geocodingResultsSchema,
+      load: async () => {
+        const params = new URLSearchParams({ name: query, count: "8", language: "ru", format: "json" });
+        return adaptGeocodingResponse(await fetchProviderJson(`https://geocoding-api.open-meteo.com/v1/search?${params}`, "open-meteo-geocoding"));
+      },
+    });
   },
 };
 
 export const candidateProvider: CandidateProvider = {
   async find(origin, radiusKm) {
+    return readThrough({
+      cache: getSharedCache(), kind: "candidates", key: cacheKeys.candidates(origin.latitude, origin.longitude, radiusKm),
+      ttlMs: (value) => value.some((item) => item.source === "fallback") ? 5 * 60 * 1000 : 6 * 60 * 60 * 1000,
+      schema: candidatesSchema,
+      load: async () => {
     const radiusMeters = Math.round(radiusKm * 1000);
     const query = `[out:json][timeout:18];(
       node["place"~"city|town"](around:${radiusMeters},${origin.latitude},${origin.longitude});
@@ -364,8 +377,11 @@ export const candidateProvider: CandidateProvider = {
         ...result.diagnostics,
         errorName: error instanceof Error ? error.name : "UnknownError",
       });
+      recordCacheMetric("candidates", "fallback");
       return result.candidates;
     }
+      },
+    });
   },
 };
 
@@ -392,6 +408,7 @@ export const openMeteoWeatherProvider: WeatherProvider = {
 export const weatherProvider = createWeatherService(openMeteoWeatherProvider, {
   maxConcurrency: 5,
   cacheTtlMs: 5 * 60 * 1000,
+  l2Cache: getSharedCache(),
 });
 
 export function createPlacesProvider(client: HttpClient = httpClient): PlacesProvider {
@@ -434,6 +451,7 @@ export const attractionsProvider = createAttractionsService(placesProvider, {
   fallbackCacheTtlMs: 5 * 60 * 1000,
   maxCacheEntries: 500,
   limit: 5,
+  l2Cache: getSharedCache(),
 });
 
 export function createOsrmRoutingProvider(client: HttpClient = httpClient): RoutingProvider {
@@ -461,8 +479,9 @@ export function createOsrmRoutingProvider(client: HttpClient = httpClient): Rout
 
 export const routingProvider: RoutingProvider = createRoutingService(createOsrmRoutingProvider(), {
   maxConcurrency: 3,
-  cacheTtlMs: 30 * 60 * 1000,
+  cacheTtlMs: 24 * 60 * 60 * 1000,
   maxCacheEntries: 500,
+  l2Cache: getSharedCache(),
 });
 
 // Compatibility functions for current callers. New application code should use

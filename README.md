@@ -17,6 +17,7 @@ MVP-сервис, который подбирает направления на 
 - Node.js 20.9 или новее.
 - npm, поставляемый с Node.js.
 - Необязательно: API key OpenTripMap.
+- Необязательно: Redis 7 для общего L2-кэша между экземплярами.
 
 ## Локальный запуск
 
@@ -53,6 +54,9 @@ npm run dev
 | `OPENTRIPMAP_API_KEY` | Необязательно | Доступ к реальным местам OpenTripMap. Без ключа карточка показывает явно подписанные общие идеи, а не достопримечательности |
 | `APP_USER_AGENT` | Необязательно | Идентификатор приложения и контактный URL для внешних API. По умолчанию используется URL репозитория |
 | `ROUTING_API_BASE_URL` | Необязательно | OSRM-совместимый routing endpoint. Публичный default не имеет SLA; для production нужен собственный или контрактный endpoint |
+| `REDIS_URL` | Необязательно | Redis L2 cache; без него поиск работает на bounded process-local L1 |
+| `REDIS_CONNECT_TIMEOUT_MS` | Необязательно | Timeout первого соединения Redis, по умолчанию 500 мс |
+| `REDIS_TEST_URL` | Для Redis integration-теста | Отдельная Redis DB/instance; production cache тестами не очищается |
 | `NEXT_PUBLIC_MAP_STYLE_URL` | Необязательно | Публичный URL MapLibre-стиля. По умолчанию OpenFreeMap Liberty; значение попадает в browser bundle и не должно быть секретом |
 | `CANDIDATE_LIMIT` | Необязательно | Максимум кандидатов до загрузки погоды, по умолчанию 28 |
 | `CANDIDATE_MIN_POPULATION` | Необязательно | Минимальное население для live towns, по умолчанию 5 000 |
@@ -111,6 +115,7 @@ npm run test:watch
 - `lib/search-ui.ts` — клиентская валидация, классификация состояний, детерминированная сортировка и фильтры; серверный ranking не дублируется.
 - `lib/map-comparison.ts` — лимит маркеров, bounds, выбор по стабильному id, безопасная ссылка маршрута и деградация optional map chunk.
 - `lib/request-context.ts`, `lib/logger.ts` — request ID и безопасные структурированные логи.
+- `lib/cache/` — общий cache port, Redis/noop adapters, versioned keys, runtime validation, lock и метрики.
 - `lib/weather.ts` — погодный скоринг.
 - `lib/geo.ts` — геометрическое расстояние и fallback-оценка дорожного расстояния/времени.
 - `lib/search.ts` — оркестрация и итоговый рейтинг.
@@ -135,6 +140,8 @@ npm run test:watch
 - [Итоги Спринта 12](docs/sprint-12-summary.md)
 - [Итоги Спринта 13](docs/sprint-13-summary.md)
 - [Итоги Спринта 14](docs/sprint-14-summary.md)
+- [Итоги Спринта 15](docs/sprint-15-summary.md)
+- [Кэширование и стоимость API](docs/caching.md)
 - [Авторизация и пользовательские данные](docs/authentication.md)
 - [ADR 0002: прозрачный рейтинг v1](docs/adr/0002-transparent-ranking-v1.md)
 - [ADR 0003: OSRM и контролируемый fallback](docs/adr/0003-osrm-routing-fallback.md)
@@ -163,7 +170,7 @@ PostgreSQL. Without it, analytics falls back to the bounded process-local buffer
 ## PostgreSQL для локальной разработки
 
 ```bash
-docker compose up -d postgres
+docker compose up -d postgres redis
 npm run db:migrate
 npm run test:integration
 ```
@@ -190,6 +197,6 @@ troubleshooting: [`docs/database.md`](docs/database.md).
 
 ## Текущий этап
 
-Спринты 1–14 завершены. Основной сценарий декомпозирован, управляется с клавиатуры и показывает `initial`, `loading`, `success`, `partial`, `empty`, `error` и `fallback`. PostgreSQL хранит поиски, результаты и события через repository-интерфейсы; его сбой не меняет успешный пользовательский ответ. Необязательный GitHub-вход добавляет серверные сессии, профиль, избранное и paginated историю, сохраняя гостевой поиск. Сохранённые прогнозы и score всегда помечаются как исторические, а повтор вызывает текущий `/api/search`.
+Спринты 1–15 завершены. Основной сценарий декомпозирован, управляется с клавиатуры и показывает `initial`, `loading`, `success`, `partial`, `empty`, `error` и `fallback`. PostgreSQL хранит поиски, результаты и события через repository-интерфейсы; его сбой не меняет успешный пользовательский ответ. Необязательный Redis снижает повторные внешние вызовы между экземплярами, но не является точкой отказа. Необязательный GitHub-вход добавляет серверные сессии, профиль, избранное и paginated историю, сохраняя гостевой поиск.
 
 UI проверен на ширинах 320, 480, 768 px и desktop. Тесты критического сценария проверяют ARIA-разметку и live-регионы без отдельного DOM-фреймворка; чистые контроллеры combobox и выдачи тестируются напрямую в Vitest.

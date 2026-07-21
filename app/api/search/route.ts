@@ -1,7 +1,8 @@
 import { after, NextResponse } from "next/server";
 import { InputValidationError } from "@/lib/errors";
 import { logServer } from "@/lib/logger";
-import { getOrCreateRequestId, withRequestContext } from "@/lib/request-context";
+import { getOrCreateRequestId, getProviderCalls, withRequestContext } from "@/lib/request-context";
+import { cacheMetricsSnapshot } from "@/lib/cache/metrics";
 import { parseSearchRequest } from "@/lib/search-schema";
 import { searchDestinations } from "@/lib/search";
 import type { SearchMeasurement } from "@/lib/search";
@@ -40,6 +41,15 @@ export async function POST(request: Request) {
         });
         let measurement: SearchMeasurement | undefined;
         const result = await searchDestinations(payload, undefined, (value) => { measurement = value; });
+        const providerCalls = getProviderCalls();
+        logServer("info", "search_external_api_cost", {
+          searchId: payload.searchId,
+          providerCalls,
+          totalProviderCalls: Object.values(providerCalls).reduce((sum, count) => sum + count, 0),
+          estimatedCost: null,
+          costStatus: "unknown",
+          cache: cacheMetricsSnapshot(),
+        });
         const outcome = measurement ?? {
           candidatesFound: 0, candidatesDisplayed: result.destinations.length,
           providerSuccessCount: 0, providerFailureCount: 0, fallbackCount: 0,

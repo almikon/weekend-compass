@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProviderError } from "./errors";
 import { createHttpClient } from "./http";
+import { getProviderCalls, withRequestContext } from "./request-context";
 
 describe("HTTP client", () => {
   beforeEach(() => {
@@ -36,6 +37,16 @@ describe("HTTP client", () => {
       ok: true,
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("counts every external attempt for the current request", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response("busy", { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ ok: true }));
+    await withRequestContext("request", async () => {
+      await client(fetchMock).requestJson({ url: "https://example.test", provider: "priced-api" });
+      expect(getProviderCalls()).toEqual({ "priced-api": 2 });
+    });
   });
 
   it.each([

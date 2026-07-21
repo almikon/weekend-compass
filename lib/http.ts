@@ -1,5 +1,6 @@
 import { ProviderError } from "./errors";
 import { logServer } from "./logger";
+import { recordProviderCall } from "./request-context";
 
 const DEFAULT_RETRYABLE_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
 const DEFAULT_RETRYABLE_METHODS = new Set(["GET", "HEAD"]);
@@ -118,6 +119,7 @@ export function createHttpClient(dependencies: HttpClientDependencies = {}): Htt
         if (options.signal?.aborted) cancel();
 
         try {
+          recordProviderCall(options.provider);
           const response = await fetchImplementation(options.url, {
             method,
             headers: options.headers,

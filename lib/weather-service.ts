@@ -1,12 +1,18 @@
 import { ForecastUnavailableError } from "./errors";
 import type { WeatherProvider } from "./provider-ports";
 import type { Coordinates, NormalizedForecast } from "./types";
+import type { CachePort } from "./cache/cache-port";
+import { cacheKeys } from "./cache/keys";
+import { readThrough } from "./cache/read-through";
+import { forecastSchema } from "./cache/schemas";
+import { recordCacheMetric } from "./cache/metrics";
 
 export interface WeatherServiceOptions {
   maxConcurrency?: number;
   cacheTtlMs?: number;
   maxCacheEntries?: number;
   now?: () => number;
+  l2Cache?: CachePort;
 }
 
 interface CacheEntry {
@@ -52,16 +58,28 @@ export function createWeatherService(
     async getForecast(coordinates, requestedDates) {
       const key = cacheKey(coordinates, requestedDates);
       const cached = cache.get(key);
-      if (cached && cached.expiresAt > now()) return cached.value;
-      if (cached) cache.delete(key);
+      if (cached && cached.expiresAt > now()) {
+        recordCacheMetric("weather", "hit");
+        recordCacheMetric("weather", "providerCallSaved");
+        return cached.value;
+      }
+      if (cached) { cache.delete(key); recordCacheMetric("weather", "stale"); }
 
-      const value = semaphore.run(async () => {
+      const load = async () => {
         const forecast = await upstream.getForecast(coordinates, requestedDates);
         if (forecast.status === "unavailable") {
           throw new ForecastUnavailableError(forecast.unavailableDates.length ? forecast.unavailableDates : requestedDates);
         }
         return forecast;
-      });
+      };
+      const value = semaphore.run(() => options.l2Cache ? readThrough({
+        cache: options.l2Cache,
+        kind: "weather",
+        key: cacheKeys.weather(coordinates.latitude, coordinates.longitude, requestedDates),
+        ttlMs: cacheTtlMs,
+        schema: forecastSchema,
+        load,
+      }) : load());
       if (cache.size >= maxCacheEntries) {
         const oldestKey = cache.keys().next().value;
         if (oldestKey) cache.delete(oldestKey);

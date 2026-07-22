@@ -83,6 +83,7 @@ integration("PostgreSQL repositories", () => {
     const stored = await db.select().from(searches).where(eq(searches.searchId, input.searchId));
     const results = await db.select().from(searchResults).where(eq(searchResults.searchId, input.searchId));
     expect(stored[0]).toMatchObject({ status: "completed", radiusBand: "100-249", tripLengthBand: "2", activity: "nature" });
+    expect(stored[0].requestSnapshot).toBeNull();
     expect(results[0]).toMatchObject({ destinationId: "city-1", rank: 1, distanceBand: "100-249" });
     expect(JSON.stringify({ stored, results })).not.toContain("must-not-be-stored");
     expect(JSON.stringify({ stored, results })).not.toContain("55.75");

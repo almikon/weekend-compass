@@ -123,3 +123,6 @@ HTTP route и ranking-код не импортируют ORM. `lib/storage/contr
 ## Граница безопасности после Спринта 16
 
 HTTP routes вызывают единый rate-limit boundary до дорогой бизнес-логики. Redis Lua обеспечивает атомарное окно между replicas; изолированный memory store является только аварийной защитой с пониженными лимитами. Bounded body reader и Zod validation остаются transport boundary и не проникают в ranking domain.
+# Поставка (Спринт 18)
+
+Production artifact — immutable OCI image из standalone Next.js output. GitHub Actions строит его один раз, staging и production получают один digest; data plane (PostgreSQL/Redis) и OAuth origins разделены GitHub Environments.

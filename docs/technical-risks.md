@@ -47,3 +47,6 @@
 # Автоматизированные проверки (Спринт 17)
 
 Критический browser flow теперь изолирован от production-провайдеров versioned fixtures и Playwright interception. Остаточный риск: PostgreSQL и Redis integration-наборы пропускаются без выделенных test URL, а WebGL-карта требует отдельного ручного smoke на реальном GPU.
+# CI/CD (Спринт 18)
+
+CI воспроизводит unit, integration, browser/a11y и production build. Deployment provider намеренно абстрагирован webhook-контрактом: до первого production deploy нужно настроить защищённые GitHub Environments, immutable-image webhook и проверить restore drill. Миграции только roll-forward; необратимые schema changes требуют expand/contract.

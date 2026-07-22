@@ -81,6 +81,9 @@ npm run dev
 npm run lint
 npm run typecheck
 npm run test
+npm run test:integration
+npm run test:e2e
+npm run test:a11y
 npm run build
 ```
 
@@ -142,6 +145,8 @@ npm run test:watch
 - [Итоги Спринта 14](docs/sprint-14-summary.md)
 - [Итоги Спринта 15](docs/sprint-15-summary.md)
 - [Итоги Спринта 16](docs/sprint-16-summary.md)
+- [Итоги Спринта 17](docs/sprint-17-summary.md)
+- [Стратегия тестирования](docs/testing.md)
 - [Безопасность API](docs/security.md)
 - [Security checklist](docs/security-checklist.md)
 - [Кэширование и стоимость API](docs/caching.md)

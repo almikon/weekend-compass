@@ -11,9 +11,13 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "npm run test:unit",
+    "test:unit": "vitest run --exclude '**/*.integration.test.ts'",
     "test:watch": "vitest",
-    "test:integration": "vitest run lib/storage/repositories.integration.test.ts",
+    "test:integration": "vitest run lib/cache/redis-cache.integration.test.ts lib/security/rate-limit.integration.test.ts lib/storage/repositories.integration.test.ts",
+    "test:e2e": "playwright test --grep-invert @a11y",
+    "test:a11y": "playwright test --grep @a11y",
+    "test:all": "npm run test:unit && npm run test:integration && npm run test:e2e && npm run test:a11y",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:cleanup": "tsx scripts/retention-cleanup.ts"
@@ -31,6 +35,8 @@
     "zod": "^4.0.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.12.1",
+    "@playwright/test": "^1.61.1",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.20.0",
     "@types/react": "^19.0.0",

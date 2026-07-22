@@ -6,6 +6,8 @@ node_modules
 npm-debug.log*
 *.log
 *.tsbuildinfo
+playwright-report/
+test-results/
 .DS_Store
 *sprint*.md
 /docs/

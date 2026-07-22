@@ -50,3 +50,6 @@
 # CI/CD (Спринт 18)
 
 CI воспроизводит unit, integration, browser/a11y и production build. Deployment provider намеренно абстрагирован webhook-контрактом: до первого production deploy нужно настроить защищённые GitHub Environments, immutable-image webhook и проверить restore drill. Миграции только roll-forward; необратимые schema changes требуют expand/contract.
+# Observability (Спринт 19)
+
+OTLP export отключён без endpoint и не влияет на поиск. Риск потери telemetry контролируется отдельным dead-man alert. Search ID допустим только как span correlation attribute, никогда как metric label. Координаты, URL, email, cookies и payload отбрасываются централизованно.

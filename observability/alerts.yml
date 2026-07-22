@@ -1,0 +1,11 @@
+owner: weekend-compass-oncall
+channel: '#weekend-compass-alerts'
+dashboard: weekend-compass-golden-signals
+alerts:
+  - { name: SearchErrorRateHigh, severity: page, window: 10m, threshold: '> 5% with >= 20 searches', runbook: docs/runbooks/bad-deployment.md }
+  - { name: SearchP95High, severity: ticket, window: 15m, threshold: '> 8s', runbook: docs/runbooks/providers.md }
+  - { name: ProviderFallbackSpike, severity: ticket, window: 15m, threshold: '> 25%', runbook: docs/runbooks/providers.md }
+  - { name: DatabaseUnavailable, severity: page, window: 5m, threshold: '3 consecutive failures', runbook: docs/runbooks/postgresql.md }
+  - { name: RedisUnavailable, severity: ticket, window: 10m, threshold: '> 10% operations', runbook: docs/runbooks/redis.md }
+  - { name: RateLimitRejectsHigh, severity: ticket, window: 15m, threshold: '> 20% with >= 100 requests', runbook: docs/runbooks/rate-limits.md }
+  - { name: TelemetryMissing, severity: ticket, window: 15m, threshold: 'no telemetry while uptime probe has traffic', runbook: docs/runbooks/telemetry.md }

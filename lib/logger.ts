@@ -1,4 +1,5 @@
 import { getRequestId } from "./request-context";
+import { traceCorrelation } from "./observability";
 
 type LogLevel = "info" | "warn" | "error";
 
@@ -39,6 +40,7 @@ export function logServer(level: LogLevel, event: string, fields: Record<string,
     level,
     event,
     requestId: getRequestId(),
+    ...traceCorrelation(),
     ...sanitizedFields,
   };
   const line = JSON.stringify(record);

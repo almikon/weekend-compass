@@ -10,6 +10,7 @@ import {
 } from "./ranking-service";
 import type { Destination, SearchRequest, SearchResponse } from "./types";
 import { createFallbackRouteEstimate } from "./routing-service";
+import { withSpan } from "./observability";
 
 export interface SearchMeasurement {
   candidatesFound: number;
@@ -36,7 +37,7 @@ export async function searchDestinations(
   onMeasured?: (measurement: SearchMeasurement) => void,
 ): Promise<SearchResponse> {
   const warnings: string[] = [];
-  const candidates = await providers.candidates.find(request.origin, request.radiusKm);
+  const candidates = await withSpan("search.candidates", { provider: "overpass" }, () => providers.candidates.find(request.origin, request.radiusKm));
   if (!candidates.length) {
     onMeasured?.({ candidatesFound: 0, candidatesDisplayed: 0, providerSuccessCount: 1, providerFailureCount: 0, fallbackCount: 0, routingAvailable: false, placesAvailable: false, weatherAvailable: false });
     return { searchId: request.searchId, destinations: [], generatedAt: new Date().toISOString(), warnings: ["В заданном радиусе не найдено подходящих городов."] };
@@ -48,7 +49,7 @@ export async function searchDestinations(
   const weatherSettled = await Promise.allSettled(
     candidates.slice(0, 28).map(async (candidate) => ({
       candidate,
-      weather: (await providers.weather.getForecast(candidate, request.dates)).days,
+      weather: (await withSpan("search.weather", { provider: "open-meteo" }, () => providers.weather.getForecast(candidate, request.dates))).days,
     })),
   );
 
@@ -75,8 +76,8 @@ export async function searchDestinations(
   const destinations = await Promise.all(
     scored.map(async (item): Promise<Destination> => {
       const [attractionResult, route] = await Promise.all([
-        providers.attractions.findAttractions(item.candidate, request.activity),
-        providers.routing.estimate(request.origin, item.candidate),
+        withSpan("search.attractions", { provider: "opentripmap" }, () => providers.attractions.findAttractions(item.candidate, request.activity)),
+        withSpan("search.routing", { provider: "osrm" }, () => providers.routing.estimate(request.origin, item.candidate)),
       ]);
       const attractions = attractionResult.items;
       const scoringAttractions = attractionResult.status === "fallback" ? [] : attractions;

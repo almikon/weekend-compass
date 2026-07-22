@@ -14,6 +14,7 @@ import { getOptionalSession } from "@/lib/auth";
 import { rejectCrossOriginMutation } from "@/lib/auth-guard";
 import { readJsonBody, RequestBodyError } from "@/lib/security/body";
 import { enforceRateLimit } from "@/lib/security/rate-limit";
+import { captureException, recordSearchMetric, withSpan } from "@/lib/observability";
 
 const MAX_BODY_BYTES = 16 * 1024;
 
@@ -47,7 +48,7 @@ export async function POST(request: Request) {
           tripLengthBand: String(payload.dates.length) as "1" | "2" | "3",
         });
         let measurement: SearchMeasurement | undefined;
-        const result = await searchDestinations(payload, undefined, (value) => { measurement = value; });
+        const result = await withSpan("api.search", { searchId: payload.searchId }, () => searchDestinations(payload!, undefined, (value) => { measurement = value; }));
         const providerCalls = getProviderCalls();
         logServer("info", "search_external_api_cost", {
           searchId: payload.searchId,
@@ -75,6 +76,7 @@ export async function POST(request: Request) {
         });
         after(() => persistCompletedSearch(payload!, result, undefined, session?.user.id));
         const response = NextResponse.json(result);
+        recordSearchMetric(result.destinations.length ? "success" : "empty", Date.now() - startedAt, outcome.fallbackKind ?? "none");
         response.headers.set("x-request-id", requestId);
         return response;
       } catch (error) {
@@ -95,6 +97,8 @@ export async function POST(request: Request) {
           errorName: error instanceof Error ? error.name : "UnknownError",
           searchId: payload?.searchId,
         });
+        captureException(error, { stage: "recommendation" });
+        recordSearchMetric("error", Date.now() - startedAt);
         if (payload) safeTrack({
           eventId: crypto.randomUUID(),
           eventName: "search_failed",

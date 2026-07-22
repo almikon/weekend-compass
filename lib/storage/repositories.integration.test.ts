@@ -152,7 +152,11 @@ integration("PostgreSQL repositories", () => {
     expect(await profileRepository.deleteAccount("delete-me")).toBe(true);
     expect(await profileRepository.deleteAccount("delete-me")).toBe(false);
     expect(await db.select().from(authSessions).where(eq(authSessions.userId, "delete-me"))).toHaveLength(0);
-    expect((await db.select().from(searches).where(eq(searches.searchId, input.searchId)))[0].userId).toBeNull();
+    expect((await db.select().from(searches).where(eq(searches.searchId, input.searchId)))[0]).toMatchObject({
+      userId: null,
+      requestSchemaVersion: null,
+      requestSnapshot: null,
+    });
   });
 
   it("keeps favorites unique and isolated by owner", async () => {

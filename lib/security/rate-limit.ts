@@ -3,6 +3,7 @@ import { createClient } from "redis";
 import { NextResponse } from "next/server";
 import { logServer } from "../logger";
 import { getOrCreateRequestId } from "../request-context";
+import { CooldownCircuit } from "../circuit-breaker";
 
 export type RateLimitPolicyName = "search" | "geocode" | "analytics" | "auth" | "account" | "read";
 
@@ -25,6 +26,8 @@ interface ConsumeResult { count: number; resetAt: number }
 export interface RateLimitStore {
   consume(key: string, windowMs: number, now: number): Promise<ConsumeResult>;
 }
+
+class RedisRateLimitCircuitOpenError extends Error {}
 
 export class MemoryRateLimitStore implements RateLimitStore {
   private readonly windows = new Map<string, ConsumeResult>();
@@ -50,10 +53,10 @@ export class MemoryRateLimitStore implements RateLimitStore {
 export class RedisRateLimitStore implements RateLimitStore {
   private client?: ReturnType<typeof createClient>;
   private connecting?: Promise<ReturnType<typeof createClient>>;
-  private disabledUntil = 0;
+  private readonly circuit = new CooldownCircuit();
   constructor(private readonly url: string) {}
   private async connection() {
-    if (Date.now() < this.disabledUntil) throw new Error("Redis rate-limit circuit is open");
+    if (this.circuit.isOpen()) throw new RedisRateLimitCircuitOpenError("Redis rate-limit circuit is open");
     if (this.client?.isReady) return this.client;
     if (!this.connecting) {
       const client = createClient({ url: this.url, socket: { connectTimeout: 500, reconnectStrategy: false } });
@@ -71,8 +74,9 @@ export class RedisRateLimitStore implements RateLimitStore {
       ) as [number, number];
       return { count: Number(result[0]), resetAt: Date.now() + Number(result[1]) };
     } catch (error) {
-      this.disabledUntil = Date.now() + 30_000;
-      logServer("warn", "redis_rate_limit_unavailable", { errorName: error instanceof Error ? error.name : "UnknownError", retryAfterMs: 30_000 });
+      if (!(error instanceof RedisRateLimitCircuitOpenError)) {
+        if (this.circuit.trip()) logServer("warn", "redis_rate_limit_unavailable", { errorName: error instanceof Error ? error.name : "UnknownError", retryAfterMs: 30_000 });
+      }
       throw error;
     }
   }

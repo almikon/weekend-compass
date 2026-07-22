@@ -36,23 +36,24 @@ export async function POST(request: Request) {
         const limited = await enforceRateLimit(request, "search", session?.user.id);
         if (limited) return limited;
         const body = await readJsonBody(request, MAX_BODY_BYTES);
-        payload = parseSearchRequest(body);
-        if (analyticsAllowed) safeTrack({
+        const searchPayload = parseSearchRequest(body);
+        payload = searchPayload;
+        if (analyticsAllowed) after(() => safeTrack({
           eventId: crypto.randomUUID(),
           eventName: "search_started",
           schemaVersion: ANALYTICS_SCHEMA_VERSION,
           occurredAt: new Date().toISOString(),
-          anonymousSessionId: payload.anonymousSessionId,
-          searchId: payload.searchId,
+          anonymousSessionId: searchPayload.anonymousSessionId,
+          searchId: searchPayload.searchId,
           requestId,
-          radiusBand: radiusBand(payload.radiusKm),
-          tripLengthBand: String(payload.dates.length) as "1" | "2" | "3",
-        });
+          radiusBand: radiusBand(searchPayload.radiusKm),
+          tripLengthBand: String(searchPayload.dates.length) as "1" | "2" | "3",
+        }));
         let measurement: SearchMeasurement | undefined;
-        const result = await withSpan("api.search", { searchId: payload.searchId }, () => searchDestinations(payload!, undefined, (value) => { measurement = value; }));
+        const result = await withSpan("api.search", { searchId: searchPayload.searchId }, () => searchDestinations(searchPayload, undefined, (value) => { measurement = value; }));
         const providerCalls = getProviderCalls();
         logServer("info", "search_external_api_cost", {
-          searchId: payload.searchId,
+          searchId: searchPayload.searchId,
           providerCalls,
           totalProviderCalls: Object.values(providerCalls).reduce((sum, count) => sum + count, 0),
           estimatedCost: null,
@@ -64,18 +65,18 @@ export async function POST(request: Request) {
           providerSuccessCount: 0, providerFailureCount: 0, fallbackCount: 0,
           routingAvailable: false, placesAvailable: false, weatherAvailable: false,
         };
-        if (analyticsAllowed) safeTrack({
+        if (analyticsAllowed) after(() => safeTrack({
           eventId: crypto.randomUUID(),
           eventName: result.destinations.length ? "search_completed" : "search_empty",
           schemaVersion: ANALYTICS_SCHEMA_VERSION,
           occurredAt: new Date().toISOString(),
-          anonymousSessionId: payload.anonymousSessionId,
-          searchId: payload.searchId,
+          anonymousSessionId: searchPayload.anonymousSessionId,
+          searchId: searchPayload.searchId,
           requestId,
           durationMs: Date.now() - startedAt,
           ...outcome,
-        });
-        after(() => persistCompletedSearch(payload!, result, undefined, session?.user.id));
+        }));
+        after(() => persistCompletedSearch(searchPayload, result, undefined, session?.user.id));
         const response = NextResponse.json(result);
         recordSearchMetric(result.destinations.length ? "success" : "empty", Date.now() - startedAt, outcome.fallbackKind ?? "none");
         response.headers.set("x-request-id", requestId);
@@ -100,17 +101,17 @@ export async function POST(request: Request) {
         });
         captureException(error, { stage: "recommendation" });
         recordSearchMetric("error", Date.now() - startedAt);
-        if (payload && analyticsAllowed) safeTrack({
+        if (payload && analyticsAllowed) after(() => safeTrack({
           eventId: crypto.randomUUID(),
           eventName: "search_failed",
           schemaVersion: ANALYTICS_SCHEMA_VERSION,
           occurredAt: new Date().toISOString(),
-          anonymousSessionId: payload.anonymousSessionId,
-          searchId: payload.searchId,
+          anonymousSessionId: payload!.anonymousSessionId,
+          searchId: payload!.searchId,
           requestId,
           durationMs: Date.now() - startedAt,
           failureStage: "recommendation",
-        });
+        }));
         const response = NextResponse.json(
           { error: "Не удалось подобрать направления", requestId },
           { status: 500 },

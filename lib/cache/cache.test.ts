@@ -53,17 +53,25 @@ describe("read-through L2", () => {
   });
 
   it("degrades when cache operations fail and never caches loader errors", async () => {
+    const releaseLock = vi.fn(async () => undefined);
     const unavailable: CachePort = {
       get: async () => { throw new Error("offline"); }, set: async () => { throw new Error("offline"); }, delete: async () => {},
-      acquireLock: async () => { throw new Error("offline"); }, releaseLock: async () => {},
+      acquireLock: async () => { throw new Error("offline"); }, releaseLock,
     };
     const load = vi.fn().mockResolvedValue({ value: 1 });
     await expect(readThrough({ cache: unavailable, kind: "places", key: "x", ttlMs: 10, schema: z.object({ value: z.number() }), load })).resolves.toEqual({ value: 1 });
+    expect(releaseLock).not.toHaveBeenCalled();
     const cache = new MemoryCache();
     const failing = vi.fn().mockRejectedValue(new Error("provider"));
     const options = { cache, kind: "weather" as const, key: "error", ttlMs: 1000, schema: z.object({ value: z.number() }), load: failing };
     await expect(readThrough(options)).rejects.toThrow("provider");
     await expect(readThrough(options)).rejects.toThrow("provider");
     expect(failing).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns the schema-normalized loader value", async () => {
+    const schema = z.object({ value: z.string().trim() });
+    await expect(readThrough({ cache: new MemoryCache(), kind: "weather", key: "normalized", ttlMs: 1000, schema, load: async () => ({ value: "  ready  " }) }))
+      .resolves.toEqual({ value: "ready" });
   });
 });

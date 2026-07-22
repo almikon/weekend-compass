@@ -57,16 +57,14 @@ export function getAnalyticsEvents(): readonly AnalyticsEvent[] {
   return analyticsIsEnabled() ? memorySink.snapshot() : [];
 }
 
-export function safeTrack(input: unknown, sink: AnalyticsSink = getAnalyticsSink()): void {
+export async function safeTrack(input: unknown, sink: AnalyticsSink = getAnalyticsSink()): Promise<void> {
   const parsed = analyticsEventSchema.safeParse(input);
   if (!parsed.success) {
     logServer("warn", "analytics_event_rejected", { issueCount: parsed.error.issues.length });
     return;
   }
   try {
-    Promise.resolve(sink.track(parsed.data)).catch(() => {
-      logServer("warn", "analytics_sink_failed");
-    });
+    await sink.track(parsed.data);
   } catch {
     logServer("warn", "analytics_sink_failed");
   }

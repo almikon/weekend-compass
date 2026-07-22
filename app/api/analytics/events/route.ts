@@ -24,6 +24,6 @@ export async function POST(request: Request) {
   }
   const parsed = clientAnalyticsEventSchema.safeParse(input);
   if (!parsed.success) return NextResponse.json({ error: "Invalid analytics event" }, { status: 400 });
-  safeTrack(parsed.data);
+  await safeTrack(parsed.data);
   return new NextResponse(null, { status: 202 });
 }

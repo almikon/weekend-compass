@@ -22,7 +22,6 @@ describe("analytics sink", () => {
 
   it("never propagates a sink failure", async () => {
     const sink: AnalyticsSink = { track: vi.fn().mockRejectedValue(new Error("offline")) };
-    expect(() => safeTrack(event, sink)).not.toThrow();
-    await Promise.resolve();
+    await expect(safeTrack(event, sink)).resolves.toBeUndefined();
   });
 });

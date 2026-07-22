@@ -36,11 +36,12 @@ export async function readThrough<T>(options: ReadThroughOptions<T>): Promise<T>
   if (cached !== undefined) return cached;
   const token = randomUUID();
   const lockKey = `${options.key}:lock`;
-  let acquired = true;
+  let acquired = false;
+  let lockUnavailable = false;
   try { acquired = await options.cache.acquireLock(lockKey, token, options.lockTtlMs ?? 15_000); }
-  catch { recordCacheMetric(options.kind, "redisError"); recordCacheMetric(options.kind, "fallback"); }
+  catch { lockUnavailable = true; recordCacheMetric(options.kind, "redisError"); recordCacheMetric(options.kind, "fallback"); }
   if (acquired) recordCacheMetric(options.kind, "lockAcquired");
-  else {
+  else if (!lockUnavailable) {
     recordCacheMetric(options.kind, "lockContended");
     const deadline = Date.now() + (options.waitMs ?? 2_000);
     while (Date.now() < deadline) {
@@ -55,7 +56,7 @@ export async function readThrough<T>(options: ReadThroughOptions<T>): Promise<T>
     const ttlMs = typeof options.ttlMs === "function" ? options.ttlMs(validated) : options.ttlMs;
     try { await options.cache.set(options.key, JSON.stringify(validated), ttlMs); }
     catch { recordCacheMetric(options.kind, "redisError"); recordCacheMetric(options.kind, "fallback"); }
-    return value;
+    return validated;
   } finally {
     if (acquired) {
       try { await options.cache.releaseLock(lockKey, token); } catch { recordCacheMetric(options.kind, "redisError"); }

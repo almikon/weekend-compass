@@ -18,6 +18,7 @@ import type {
 import type { AppDatabase } from "./client";
 import { analyticsEvents, favoriteDestinations, recommendationFeedback, searchActions, searchResults, searches, userPreferences, users } from "./schema";
 import type { ProfilePreferences } from "../profile";
+import { createSearchRequestSchema } from "../search-schema";
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 
@@ -120,13 +121,20 @@ export function refreshedRepeatRequest(snapshot: unknown, now = new Date()): Sea
   const count = Array.isArray(value.dates) ? Math.min(3, Math.max(1, value.dates.length)) : 2;
   const start = new Date(now);
   start.setHours(12, 0, 0, 0);
-  start.setDate(start.getDate() + Math.max(1, (6 - start.getDay() + 7) % 7));
+  const daysUntilSaturday = (6 - start.getDay() + 7) % 7 || 7;
+  start.setDate(start.getDate() + daysUntilSaturday);
   const dates = Array.from({ length: count }, (_, index) => {
     const date = new Date(start);
     date.setDate(start.getDate() + index);
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
   });
-  return { ...value, searchId: crypto.randomUUID(), anonymousSessionId: crypto.randomUUID(), dates } as SearchRequest;
+  const refreshed = createSearchRequestSchema(now).safeParse({
+    ...value,
+    searchId: crypto.randomUUID(),
+    anonymousSessionId: crypto.randomUUID(),
+    dates,
+  });
+  return refreshed.success ? refreshed.data : null;
 }
 
 export class DrizzleSavedTripsRepository implements SavedTripsRepository {
@@ -264,7 +272,7 @@ export class DrizzleProfileRepository implements ProfileRepository {
 
   async deleteAccount(ownerId: string): Promise<boolean> {
     return this.db.transaction(async (tx) => {
-      await tx.update(searches).set({ userId: null }).where(eq(searches.userId, ownerId));
+      await tx.update(searches).set({ userId: null, requestSchemaVersion: null, requestSnapshot: null }).where(eq(searches.userId, ownerId));
       const deleted = await tx.delete(users).where(eq(users.id, ownerId)).returning({ id: users.id });
       return deleted.length > 0;
     });

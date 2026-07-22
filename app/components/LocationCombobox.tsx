@@ -87,6 +87,6 @@ export function LocationCombobox({ value, error, locating, onChange, onSelect, o
     </div>
     {state.status === "error" && <p className="field-error" role="alert">{state.message}</p>}
     {error && <p id={errorId} className="field-error">{error}</p>}
-    <button className="geo-button" type="button" onClick={() => { search.cancel(); setState({ status: "idle", results: [] }); onGeolocate(); }} disabled={locating}>{locating ? "Определяем…" : "Использовать геолокацию"}</button>
+    <p className="geo-notice">После нажатия браузер запросит координаты только для поиска рядом. Можно ввести город вручную.</p><button className="geo-button" type="button" onClick={() => { search.cancel(); setState({ status: "idle", results: [] }); onGeolocate(); }} disabled={locating}>{locating ? "Определяем…" : "Использовать геолокацию"}</button>
   </div>;
 }

@@ -149,12 +149,15 @@ npm run test:watch
 - [Итоги Спринта 18](docs/sprint-18-summary.md)
 - [Итоги Спринта 19](docs/sprint-19-summary.md)
 - [Итоги Спринта 20](docs/sprint-20-summary.md)
+- [Итоги Спринта 21](docs/sprint-21-summary.md)
 - [Стратегия тестирования](docs/testing.md)
 - [Окружения и поставка](docs/environments.md)
 - [Deployment runbook](docs/deployment.md)
 - [Rollback runbook](docs/rollback.md)
 - [Observability](docs/observability.md)
 - [Производительность и SLO](docs/performance.md)
+- [Privacy data inventory](docs/privacy-data-inventory.md)
+- [Production checklist](docs/production-checklist.md)
 - [Безопасность API](docs/security.md)
 - [Security checklist](docs/security-checklist.md)
 - [Кэширование и стоимость API](docs/caching.md)
@@ -208,11 +211,11 @@ troubleshooting: [`docs/database.md`](docs/database.md).
 - Публичный Overpass может отвечать нестабильно.
 - Fallback-каталог разрежен для удалённых регионов.
 - Без OpenTripMap приложение показывает общие идеи с явной маркировкой; они не участвуют в интерфейсе как проверенные реальные места.
-- Нет аккаунтов, rate limiting, CI/CD и production-мониторинга; production PostgreSQL provider ещё не выбран.
+- Production providers, operator contacts, legal review, коммерческие API-тарифы и успешный restore drill ещё не подтверждены; это блокеры публичной beta.
 - Перед коммерческим запуском необходимо выбрать подходящие тарифы и повторно проверить условия провайдеров.
 
 ## Текущий этап
 
-Спринты 1–16 завершены. Основной сценарий декомпозирован, управляется с клавиатуры и показывает `initial`, `loading`, `success`, `partial`, `empty`, `error` и `fallback`. PostgreSQL хранит поиски, результаты и события через repository-интерфейсы; его сбой не меняет успешный пользовательский ответ. Необязательный Redis снижает повторные внешние вызовы между экземплярами и координирует rate limiting; при его сбое включаются строгие локальные лимиты. Необязательный GitHub-вход добавляет серверные сессии, профиль, избранное и paginated историю, сохраняя гостевой поиск.
+Спринты 1–21 реализованы. Основной сценарий декомпозирован, управляется с клавиатуры и показывает `initial`, `loading`, `success`, `partial`, `empty`, `error` и `fallback`. PostgreSQL хранит поиски, результаты и события через repository-интерфейсы; Redis координирует cache/rate limits. GitHub-вход добавляет серверные сессии, профиль, избранное и историю. CI/CD, observability, нагрузочные safeguards, consent и legal/operations runbooks готовы репозиторно; организационные go-live блокеры перечислены в production checklist.
 
 UI проверен на ширинах 320, 480, 768 px и desktop. Тесты критического сценария проверяют ARIA-разметку и live-регионы без отдельного DOM-фреймворка; чистые контроллеры combobox и выдачи тестируются напрямую в Vitest.

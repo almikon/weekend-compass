@@ -24,6 +24,7 @@ export async function POST(request: Request) {
     requestId,
     async () => {
       const startedAt = Date.now();
+      const analyticsAllowed = request.headers.get("x-analytics-consent") === "granted";
       let payload: SearchRequest | undefined;
       try {
         if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) {
@@ -36,7 +37,7 @@ export async function POST(request: Request) {
         if (limited) return limited;
         const body = await readJsonBody(request, MAX_BODY_BYTES);
         payload = parseSearchRequest(body);
-        safeTrack({
+        if (analyticsAllowed) safeTrack({
           eventId: crypto.randomUUID(),
           eventName: "search_started",
           schemaVersion: ANALYTICS_SCHEMA_VERSION,
@@ -63,7 +64,7 @@ export async function POST(request: Request) {
           providerSuccessCount: 0, providerFailureCount: 0, fallbackCount: 0,
           routingAvailable: false, placesAvailable: false, weatherAvailable: false,
         };
-        safeTrack({
+        if (analyticsAllowed) safeTrack({
           eventId: crypto.randomUUID(),
           eventName: result.destinations.length ? "search_completed" : "search_empty",
           schemaVersion: ANALYTICS_SCHEMA_VERSION,
@@ -99,7 +100,7 @@ export async function POST(request: Request) {
         });
         captureException(error, { stage: "recommendation" });
         recordSearchMetric("error", Date.now() - startedAt);
-        if (payload) safeTrack({
+        if (payload && analyticsAllowed) safeTrack({
           eventId: crypto.randomUUID(),
           eventName: "search_failed",
           schemaVersion: ANALYTICS_SCHEMA_VERSION,

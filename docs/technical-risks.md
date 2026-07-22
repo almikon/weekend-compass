@@ -56,3 +56,6 @@ OTLP export отключён без endpoint и не влияет на поис�
 # Performance (Спринт 20)
 
 Fan-out закреплён максимумом 28 weather и 8 routing/places вызовов на поиск. Local mock не моделирует интернет и cold serverless start, поэтому его baseline нельзя переносить на production. Пересмотр архитектуры нужен только после устойчивого нарушения SLO при исчерпанных bounded-concurrency/cache мерах.
+# Beta readiness (Спринт 21)
+
+Публичный запуск заблокирован placeholder-контактами/оператором, отсутствием legal review, production provider contracts и фактического restore evidence. Consent технически блокирует новые optional analytics events; backups/logs удаляются только по provider retention и не обещают мгновенное точечное стирание.

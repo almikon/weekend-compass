@@ -1,0 +1,14 @@
+# Data inventory
+
+| Данные | Класс / цель | Где / получатель | Retention / deletion |
+| --- | --- | --- | --- |
+| точные координаты, город, даты, preferences | sensitive location / поиск | process; Open‑Meteo, Overpass, OSRM, OpenTripMap | response/search history до 90 дней; provider logs по их policy |
+| IP/network ID | online identifier / security | edge, rate-limit HMAC, providers | raw IP не хранится приложением; edge/provider policy |
+| email/name/GitHub ID, session cookie | account / contract-security | PostgreSQL, GitHub OAuth | до удаления аккаунта/session expiry |
+| history/favorites/feedback | user content / requested feature | PostgreSQL | до 90 дней или удаления |
+| search/anonymous/event IDs | pseudonymous analytics / consent | PostgreSQL | до 90 дней |
+| request/trace IDs, logs | diagnostics/security | OTLP/backend | proposed 30 days; no coordinates/payload |
+| Redis cache | derived operational data | Redis | TTL minutes/hours; account deletion does not rely on cache identity |
+| encrypted backups | recovery | managed DB, off-site region | daily 30 days, monthly 12 months; deletion ages out |
+
+Regions, operator, support/privacy contact, lawful bases and international transfer mechanism require owner/legal approval. Access: least-privilege production operators; no production data in preview/staging.

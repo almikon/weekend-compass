@@ -1,0 +1,20 @@
+name: Backup restore drill
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '20 3 1 * *'
+permissions:
+  contents: read
+jobs:
+  drill:
+    environment: production-backup-drill
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20.19.4, cache: npm }
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - run: npm ci
+      - run: npm run backup:drill
+        env: { BACKUP_SOURCE_DATABASE_URL: "${{ secrets.BACKUP_SOURCE_DATABASE_URL }}", RESTORE_TEST_DATABASE_URL: "${{ secrets.RESTORE_TEST_DATABASE_URL }}" }

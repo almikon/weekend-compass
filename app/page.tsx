@@ -12,6 +12,8 @@ import { selectedDestinationId as resolveSelectedDestinationId } from "@/lib/map
 import type { SearchRequest, SearchResponse } from "@/lib/types";
 import { trackClientEvent } from "@/lib/client-analytics";
 import { AccountControl } from "./components/AccountControl";
+import { ConsentControl } from "./components/ConsentControl";
+import { analyticsConsent } from "@/lib/consent";
 
 export default function Home() {
   const [phase, setPhase] = useState<SearchPhase>("initial");
@@ -54,7 +56,7 @@ export default function Home() {
     setSuccessfulRequest(null);
     setSelectedDestinationId(null);
     try {
-      const result = await fetch("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request), signal: controller.signal });
+      const result = await fetch("/api/search", { method: "POST", headers: { "Content-Type": "application/json", "X-Analytics-Consent": analyticsConsent() ? "granted" : "denied" }, body: JSON.stringify(request), signal: controller.signal });
       const data: SearchResponse | { error?: string } = await result.json();
       if (!result.ok) throw new Error("error" in data ? data.error || "Ошибка поиска" : "Ошибка поиска");
       if (generation !== generationRef.current || controller.signal.aborted) return;
@@ -92,6 +94,6 @@ export default function Home() {
       <ResultsList searchId={response.searchId} origin={successfulRequest?.origin} destinations={visibleDestinations} selectedId={effectiveSelectedDestinationId} onSelect={selectDestination}/>
       <RecommendationFeedback searchId={response.searchId}/>
     </section>}
-    <footer>Weekend Compass · MVP · Прогноз Open‑Meteo, геоданные OpenStreetMap, маршруты OSRM</footer>
+    <footer><div>Данные: <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open‑Meteo</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> · <a href="https://project-osrm.org/" target="_blank" rel="noreferrer">OSRM</a> · <a href="https://opentripmap.io/" target="_blank" rel="noreferrer">OpenTripMap</a></div><div><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/cookies">Cookies</a></div><ConsentControl/></footer>
   </main>;
 }

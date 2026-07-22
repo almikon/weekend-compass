@@ -1,6 +1,7 @@
 "use client";
 
 import { ANALYTICS_SCHEMA_VERSION, type ClientAnalyticsEvent } from "./analytics-events";
+import { analyticsConsent } from "./consent";
 
 const SESSION_KEY = "weekend-compass.analytics-session";
 
@@ -35,7 +36,7 @@ type ClientEventInput = ClientAnalyticsEvent extends infer Event
   : never;
 
 export function trackClientEvent(event: ClientEventInput): void {
-  if (optedOut()) return;
+  if (optedOut() || !analyticsConsent()) return;
   const payload = JSON.stringify({
     ...event,
     eventId: crypto.randomUUID(),

@@ -2,7 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { geocodeSuccessV1, providerCasesV1 } from "../fixtures/providers-v1";
 
-async function isolate(page: Page, response = providerCasesV1.success) {
+async function isolate(page: Page, response = providerCasesV1.success, seedConsent = true) {
+  if (seedConsent) await page.addInitScript(() => localStorage.setItem("weekend-compass.consent", JSON.stringify({ version: "2026-07-22.v1", analytics: false, decidedAt: "2026-07-22T00:00:00Z" })));
   await page.route("**/api/profile", (route) => route.fulfill({ status: 401, json: { error: "Unauthorized" } }));
   await page.route("**/api/geocode**", (route) => route.fulfill({ json: { results: geocodeSuccessV1 } }));
   await page.route("**/api/search", (route) => route.fulfill({ json: response }));
@@ -56,4 +57,25 @@ test("@a11y critical page has no serious or critical axe violations", async ({ p
   await page.goto("/");
   const result = await new AxeBuilder({ page }).analyze();
   expect(result.violations.filter((item) => ["serious", "critical"].includes(item.impact ?? ""))).toEqual([]);
+});
+
+test("legal links, consent withdrawal and geolocation disclosure work", async ({ page }) => {
+  let analyticsCalls = 0;
+  await page.addInitScript(() => { Object.defineProperty(navigator, "geolocation", { value: { getCurrentPosition: () => { (window as unknown as { geoCalls: number }).geoCalls = ((window as unknown as { geoCalls?: number }).geoCalls ?? 0) + 1; } } }); });
+  await isolate(page, providerCasesV1.success, false);
+  await page.route("**/api/analytics/events", (route) => { analyticsCalls += 1; return route.fulfill({ status: 202, json: { accepted: true } }); });
+  await page.goto("/");
+  await expect(page.getByText(/После нажатия браузер запросит координаты/)).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { geoCalls?: number }).geoCalls ?? 0)).toBe(0);
+  await page.getByRole("button", { name: "Только необходимое" }).click();
+  await page.getByRole("button", { name: "Найти направление" }).click();
+  await page.getByRole("button", { name: "Выбрано на карте" }).click();
+  expect(analyticsCalls).toBe(0);
+  await page.getByRole("button", { name: "Настройки приватности" }).click();
+  await page.getByRole("button", { name: "Разрешить аналитику" }).click();
+  await page.getByRole("button", { name: "Выбрано на карте" }).click();
+  await expect.poll(() => analyticsCalls).toBeGreaterThan(0);
+  await expect(page.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
+  await page.getByRole("button", { name: "Использовать геолокацию" }).click();
+  expect(await page.evaluate(() => (window as unknown as { geoCalls?: number }).geoCalls ?? 0)).toBe(1);
 });

@@ -6,6 +6,15 @@ describe("provider configuration health", () => {
     delete process.env.OPENTRIPMAP_API_KEY;
     delete process.env.APP_USER_AGENT;
     delete process.env.ROUTING_API_BASE_URL;
+    delete process.env.PROVIDER_MOCK_BASE_URL;
+    delete process.env.APP_ENV;
+  });
+
+  it("allows provider mocks outside production and ignores them in production", () => {
+    process.env.PROVIDER_MOCK_BASE_URL = "http://127.0.0.1:4100/";
+    expect(getServerConfig().weatherApiBaseUrl).toBe("http://127.0.0.1:4100");
+    process.env.APP_ENV = "production";
+    expect(getServerConfig().weatherApiBaseUrl).toBe("https://api.open-meteo.com");
   });
 
   it("reports the optional OpenTripMap integration as degraded without exposing secrets", () => {

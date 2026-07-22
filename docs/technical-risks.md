@@ -53,3 +53,6 @@ CI воспроизводит unit, integration, browser/a11y и production buil
 # Observability (Спринт 19)
 
 OTLP export отключён без endpoint и не влияет на поиск. Риск потери telemetry контролируется отдельным dead-man alert. Search ID допустим только как span correlation attribute, никогда как metric label. Координаты, URL, email, cookies и payload отбрасываются централизованно.
+# Performance (Спринт 20)
+
+Fan-out закреплён максимумом 28 weather и 8 routing/places вызовов на поиск. Local mock не моделирует интернет и cold serverless start, поэтому его baseline нельзя переносить на production. Пересмотр архитектуры нужен только после устойчивого нарушения SLO при исчерпанных bounded-concurrency/cache мерах.

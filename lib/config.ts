@@ -15,11 +15,16 @@ export interface ProviderConfigurationHealth {
 }
 
 export function getServerConfig() {
+  const mockBase = process.env.APP_ENV !== "production" ? process.env.PROVIDER_MOCK_BASE_URL?.trim().replace(/\/$/, "") : undefined;
   return {
     userAgent: process.env.APP_USER_AGENT?.trim() || DEFAULT_USER_AGENT,
     openTripMapApiKey: process.env.OPENTRIPMAP_API_KEY?.trim() || undefined,
     routingApiBaseUrl:
-      process.env.ROUTING_API_BASE_URL?.trim().replace(/\/$/, "") || DEFAULT_ROUTING_API_BASE_URL,
+      mockBase || process.env.ROUTING_API_BASE_URL?.trim().replace(/\/$/, "") || DEFAULT_ROUTING_API_BASE_URL,
+    geocodingApiBaseUrl: mockBase || "https://geocoding-api.open-meteo.com",
+    weatherApiBaseUrl: mockBase || "https://api.open-meteo.com",
+    overpassApiBaseUrl: mockBase || "https://overpass-api.de",
+    openTripMapApiBaseUrl: mockBase || "https://api.opentripmap.com",
   };
 }
 

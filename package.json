@@ -22,7 +22,8 @@
     "db:migrate": "drizzle-kit migrate",
     "db:cleanup": "tsx scripts/retention-cleanup.ts",
     "env:check": "tsx scripts/validate-environment.ts",
-    "smoke": "tsx scripts/smoke.ts"
+    "smoke": "tsx scripts/smoke.ts",
+    "load:mock": "tsx load/mock-server.ts"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "^1.6.23",

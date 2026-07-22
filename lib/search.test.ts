@@ -164,4 +164,15 @@ describe("searchDestinations", () => {
       weatherAvailable: true,
     }));
   });
+
+  it("keeps provider fan-out bounded for an oversized candidate response", async () => {
+    const candidates = Array.from({ length: 100 }, (_, index) => ({ id: String(index), name: `City ${index}`, latitude: 55 + index / 1000, longitude: 38, distanceKm: 50 + index, source: "live" as const }));
+    const weather = vi.fn().mockResolvedValue({ timezone: "UTC", days: [{ date: "2026-07-18", minTemperature: 15, maxTemperature: 23, rainProbability: 5, precipitation: 0, windSpeed: 5, weatherCode: 1, description: "Clear" }] });
+    const attractions = vi.fn().mockResolvedValue({ items: [], status: "live" });
+    const routing = vi.fn().mockImplementation((_origin, candidate) => Promise.resolve({ distanceKm: candidate.distanceKm, durationMinutes: 60, source: "routing-provider" as const }));
+    await searchDestinations(request, { candidates: { find: vi.fn().mockResolvedValue(candidates) }, weather: { getForecast: weather }, attractions: { findAttractions: attractions }, routing: { estimate: routing } });
+    expect(weather).toHaveBeenCalledTimes(28);
+    expect(attractions).toHaveBeenCalledTimes(8);
+    expect(routing).toHaveBeenCalledTimes(8);
+  });
 });

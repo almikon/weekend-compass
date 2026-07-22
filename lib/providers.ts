@@ -320,7 +320,7 @@ export const geocodingProvider: GeocodingProvider = {
       schema: geocodingResultsSchema,
       load: async () => {
         const params = new URLSearchParams({ name: query, count: "8", language: "ru", format: "json" });
-        return adaptGeocodingResponse(await fetchProviderJson(`https://geocoding-api.open-meteo.com/v1/search?${params}`, "open-meteo-geocoding"));
+        return adaptGeocodingResponse(await fetchProviderJson(`${getServerConfig().geocodingApiBaseUrl}/v1/search?${params}`, "open-meteo-geocoding"));
       },
     });
   },
@@ -339,7 +339,7 @@ export const candidateProvider: CandidateProvider = {
     );out tags center 100;`;
     try {
       const data = await fetchProviderJson(
-        "https://overpass-api.de/api/interpreter",
+        `${getServerConfig().overpassApiBaseUrl}/api/interpreter`,
         "overpass",
         { method: "POST", body: new URLSearchParams({ data: query }) },
         20000,
@@ -398,7 +398,7 @@ export const openMeteoWeatherProvider: WeatherProvider = {
       forecast_days: "16",
     });
     const data = await fetchProviderJson(
-      `https://api.open-meteo.com/v1/forecast?${params}`,
+      `${getServerConfig().weatherApiBaseUrl}/v1/forecast?${params}`,
       "open-meteo-forecast",
     );
     return adaptWeatherResponse(data, requestedDates);
@@ -432,7 +432,7 @@ export function createPlacesProvider(client: HttpClient = httpClient): PlacesPro
         apikey: key,
       });
       const data = await fetchProviderJson(
-        `https://api.opentripmap.com/0.1/ru/places/radius?${params}`,
+        `${getServerConfig().openTripMapApiBaseUrl}/0.1/ru/places/radius?${params}`,
         "opentripmap",
         {},
         9000,

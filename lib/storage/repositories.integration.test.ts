@@ -58,7 +58,9 @@ integration("PostgreSQL repositories", () => {
     const parsed = new URL(url!);
     if (!parsed.pathname.endsWith("_test")) throw new Error("DATABASE_TEST_URL must target a database whose name ends with _test");
     pool = new Pool({ connectionString: url });
-    await pool.query("drop schema if exists public cascade; create schema public");
+    // The migration journal lives outside `public`. Reset it as well so this
+    // test really proves migrations can rebuild an empty database.
+    await pool.query("drop schema if exists drizzle cascade; drop schema if exists public cascade; create schema public");
     db = drizzle(pool, { schema });
     await migrate(db, { migrationsFolder: "drizzle" });
     searchRepository = new DrizzleSearchRepository(db);

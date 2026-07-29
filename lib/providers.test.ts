@@ -215,8 +215,8 @@ describe("OpenTripMap adapter", () => {
         { name: "Кремль", kinds: "architecture,interesting_places", dist: 1250 },
       ]),
     ).toEqual([
-      { name: "", kinds: ["museum"], distanceKm: undefined },
-      { name: "Кремль", kinds: ["architecture", "interesting_places"], distanceKm: 1.25 },
+      { name: "", kinds: ["museum"], distanceKm: undefined, quality: 55 },
+      { name: "Кремль", kinds: ["architecture", "interesting_places"], distanceKm: 1.25, quality: 55 },
     ]);
   });
 
@@ -247,6 +247,7 @@ describe("OpenStreetMap places adapter", () => {
         { id: 1, lat: 55.08, lon: 38.78, tags: { name: "Local museum", tourism: "museum" } },
         { id: 2, center: { lat: 55.09, lon: 38.79 }, tags: { name: "Central park", leisure: "park" } },
         { id: 3, lat: 55.1, lon: 38.8, tags: { tourism: "attraction" } },
+        { id: 4, lat: 55.11, lon: 38.81, tags: { name: "Memorial plaque", historic: "memorial", memorial: "plaque" } },
       ],
     }, { latitude: 55.0794, longitude: 38.7783 });
 
@@ -262,5 +263,6 @@ describe("OpenStreetMap places adapter", () => {
       source: "openstreetmap",
     });
     expect(places.every((place) => typeof place.distanceKm === "number")).toBe(true);
+    expect(places[0].quality).toBeGreaterThan(places[1].quality ?? 0);
   });
 });

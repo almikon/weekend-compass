@@ -24,6 +24,7 @@ import { readThrough } from "./cache/read-through";
 import { candidatesSchema, geocodingResultsSchema } from "./cache/schemas";
 import { recordCacheMetric } from "./cache/metrics";
 import { haversineKm } from "./geo";
+import { CooldownCircuit } from "./circuit-breaker";
 import type {
   Coordinates,
   DailyForecast,
@@ -137,6 +138,8 @@ const openTripMapResponseSchema = z.array(
     name: z.string().optional(),
     kinds: z.string().optional(),
     dist: z.number().finite().nonnegative().optional(),
+    rate: z.number().finite().min(0).max(3).optional(),
+    wikidata: z.string().optional(),
   }),
 );
 
@@ -311,6 +314,7 @@ export function adaptOpenTripMapResponse(input: unknown): PlaceCandidate[] {
     name: item.name ?? "",
     kinds: item.kinds?.split(",").map((kind) => kind.trim()).filter(Boolean) ?? [],
     distanceKm: item.dist === undefined ? undefined : item.dist / 1000,
+    quality: Math.min(100, 40 + (item.rate ?? 1) * 15 + (item.wikidata ? 15 : 0)),
   }));
 }
 
@@ -324,7 +328,12 @@ function overpassPlaceKinds(tags: Record<string, string>): string[] {
     if (["attraction", "information"].includes(tags.tourism)) kinds.add("interesting_places");
     if (["zoo", "theme_park"].includes(tags.tourism)) kinds.add("amusements");
   }
-  if (tags.historic) kinds.add("historic");
+  if (tags.historic) {
+    kinds.add("historic");
+    kinds.add(tags.historic);
+    if (tags.memorial) kinds.add(`memorial_${tags.memorial}`);
+    if (tags["memorial:type"]) kinds.add(`memorial_${tags["memorial:type"]}`);
+  }
   if (tags.leisure) {
     kinds.add(tags.leisure);
     if (tags.leisure === "park") kinds.add("parks");
@@ -335,6 +344,22 @@ function overpassPlaceKinds(tags: Record<string, string>): string[] {
   if (tags.amenity === "theatre") kinds.add("theatre");
   if (tags.amenity === "arts_centre") kinds.add("cultural");
   return [...kinds];
+}
+
+function overpassPlaceQuality(tags: Record<string, string>, kinds: string[]): number {
+  let quality = 35;
+  if (tags.wikipedia) quality += 25;
+  if (tags.wikidata) quality += 20;
+  if (tags.heritage || tags["heritage:operator"]) quality += 10;
+  if (tags.website) quality += 5;
+  if (["museum", "gallery", "zoo", "theme_park"].includes(tags.tourism ?? "")) quality += 20;
+  if (["park", "garden", "nature_reserve"].includes(tags.leisure ?? "")) quality += 18;
+  if (["castle", "manor", "fort", "archaeological_site"].includes(tags.historic ?? "")) quality += 18;
+  if (["peak", "waterfall", "beach"].includes(tags.natural ?? "")) quality += 15;
+  if (tags.tourism === "attraction" && kinds.length <= 2) quality -= 10;
+  if (["memorial", "monument"].includes(tags.historic ?? "")) quality -= 15;
+  if (kinds.some((kind) => ["memorial_plaque", "plaque", "blue_plaque"].includes(kind))) quality = 0;
+  return Math.min(100, Math.max(0, quality));
 }
 
 export function adaptOverpassPlacesResponse(
@@ -349,13 +374,41 @@ export function adaptOverpassPlacesResponse(
     const longitude = item.lon ?? item.center?.lon;
     const kinds = overpassPlaceKinds(tags);
     if (!name || latitude === undefined || longitude === undefined || kinds.length === 0) return [];
+    const quality = overpassPlaceQuality(tags, kinds);
+    if (quality < 20) return [];
     return [{
       name,
       kinds,
       distanceKm: haversineKm(origin, { latitude, longitude }),
       source: "openstreetmap" as const,
+      quality,
     }];
   });
+}
+
+const overpassCircuit = new CooldownCircuit(60_000);
+
+async function fetchOverpassJson(
+  query: string,
+  timeoutMs: number,
+  client: HttpClient = httpClient,
+): Promise<unknown> {
+  if (overpassCircuit.isOpen()) {
+    throw new ProviderError("PROVIDER_UNAVAILABLE", "overpass is temporarily paused after a recent failure", "overpass");
+  }
+  try {
+    return await fetchProviderJson(
+      `${getServerConfig().overpassApiBaseUrl}/api/interpreter`,
+      "overpass",
+      { method: "POST", body: new URLSearchParams({ data: query }) },
+      timeoutMs,
+      { maxAttempts: 1, retryableMethods: new Set(["POST"]) },
+      client,
+    );
+  } catch (error) {
+    if (!(error instanceof ProviderError && error.code === "REQUEST_CANCELLED")) overpassCircuit.trip();
+    throw error;
+  }
 }
 
 export function adaptOsrmRouteResponse(input: unknown) {
@@ -388,33 +441,34 @@ export const geocodingProvider: GeocodingProvider = {
 
 export const candidateProvider: CandidateProvider = {
   async find(origin, radiusKm) {
-    return readThrough({
-      cache: getSharedCache(), kind: "candidates", key: cacheKeys.candidates(origin.latitude, origin.longitude, radiusKm),
-      ttlMs: (value) => value.some((item) => item.source === "fallback") ? 5 * 60 * 1000 : 6 * 60 * 60 * 1000,
-      schema: candidatesSchema,
-      load: async () => {
-    const radiusMeters = Math.round(radiusKm * 1000);
-    const query = `[out:json][timeout:18];(
-      node["place"~"city|town"](around:${radiusMeters},${origin.latitude},${origin.longitude});
-    );out tags center 100;`;
     try {
-      const data = await fetchProviderJson(
-        `${getServerConfig().overpassApiBaseUrl}/api/interpreter`,
-        "overpass",
-        { method: "POST", body: new URLSearchParams({ data: query }) },
-        20000,
-        { maxAttempts: 2, retryableMethods: new Set(["POST"]) },
-      );
-      const defaults = getCandidateGeneratorDefaults();
-      const result = generateCandidates(adaptOverpassResponse(data), origin, {
-        radiusKm,
-        minDistanceKm: Math.max(20, radiusKm * 0.12),
-        minPopulation: defaults.minPopulation,
-        maxCandidates: defaults.maxCandidates,
-        geographicSectors: defaults.geographicSectors,
+      return await readThrough({
+        cache: getSharedCache(),
+        kind: "candidates",
+        key: cacheKeys.candidates(origin.latitude, origin.longitude, radiusKm),
+        ttlMs: 24 * 60 * 60 * 1000,
+        staleIfErrorTtlMs: 14 * 24 * 60 * 60 * 1000,
+        shouldServeStale: (error) =>
+          !(error instanceof ProviderError && error.code === "REQUEST_CANCELLED"),
+        schema: candidatesSchema,
+        load: async () => {
+          const radiusMeters = Math.round(radiusKm * 1000);
+          const query = `[out:json][timeout:7];(
+            node["place"~"city|town"](around:${radiusMeters},${origin.latitude},${origin.longitude});
+          );out tags center 100;`;
+          const data = await fetchOverpassJson(query, 8_000);
+          const defaults = getCandidateGeneratorDefaults();
+          const result = generateCandidates(adaptOverpassResponse(data), origin, {
+            radiusKm,
+            minDistanceKm: Math.max(20, radiusKm * 0.12),
+            minPopulation: defaults.minPopulation,
+            maxCandidates: defaults.maxCandidates,
+            geographicSectors: defaults.geographicSectors,
+          });
+          logServer("info", "candidate_generation_completed", { ...result.diagnostics });
+          return result.candidates;
+        },
       });
-      logServer("info", "candidate_generation_completed", { ...result.diagnostics });
-      return result.candidates;
     } catch (error) {
       const defaults = getCandidateGeneratorDefaults();
       const fallbackInput: RawCandidate[] = fallbackCandidateCatalog(origin).map((item) => ({
@@ -440,8 +494,6 @@ export const candidateProvider: CandidateProvider = {
       recordCacheMetric("candidates", "fallback");
       return result.candidates;
     }
-      },
-    });
   },
 };
 
@@ -505,21 +557,14 @@ export function createPlacesProvider(client: HttpClient = httpClient): PlacesPro
       }
 
       const radiusMeters = 7000;
-      const query = `[out:json][timeout:15];(
+      const query = `[out:json][timeout:6];(
         nwr["name"]["tourism"~"attraction|museum|gallery|viewpoint|zoo|theme_park"](around:${radiusMeters},${city.latitude},${city.longitude});
         nwr["name"]["historic"](around:${radiusMeters},${city.latitude},${city.longitude});
         nwr["name"]["leisure"~"park|garden|nature_reserve"](around:${radiusMeters},${city.latitude},${city.longitude});
         nwr["name"]["natural"~"peak|waterfall|beach|wood"](around:${radiusMeters},${city.latitude},${city.longitude});
         nwr["name"]["amenity"~"theatre|arts_centre"](around:${radiusMeters},${city.latitude},${city.longitude});
       );out center tags 60;`;
-      const data = await fetchProviderJson(
-        `${config.overpassApiBaseUrl}/api/interpreter`,
-        "overpass",
-        { method: "POST", body: new URLSearchParams({ data: query }) },
-        18000,
-        { maxAttempts: 2, retryableMethods: new Set(["POST"]) },
-        client,
-      );
+      const data = await fetchOverpassJson(query, 7_000, client);
       return adaptOverpassPlacesResponse(
         data,
         { latitude: city.latitude, longitude: city.longitude },
@@ -531,8 +576,8 @@ export function createPlacesProvider(client: HttpClient = httpClient): PlacesPro
 export const placesProvider: PlacesProvider = createPlacesProvider();
 export const attractionsProvider = createAttractionsService(placesProvider, {
   maxConcurrency: 3,
-  cacheTtlMs: 30 * 60 * 1000,
-  fallbackCacheTtlMs: 5 * 60 * 1000,
+  cacheTtlMs: 6 * 60 * 60 * 1000,
+  fallbackCacheTtlMs: 60 * 1000,
   maxCacheEntries: 500,
   limit: 5,
   l2Cache: getSharedCache(),

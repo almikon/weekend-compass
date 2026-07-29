@@ -111,7 +111,7 @@ npm run test:watch
 - `lib/ranking-service.ts`, `lib/ranking-config.ts` — чистый рейтинг и проверяемые веса формулы v1.
 - `lib/recommendation-explanation.ts` — текстовые причины и компромисс, отделённые от числового расчёта.
 - `lib/routing-service.ts` — ограничение параллельности, TTL-cache и контролируемая fallback-оценка маршрута.
-- `lib/attractions-service.ts` — нормализация категорий, quality filters, deduplication, лимит, concurrency и bounded cache мест.
+- `lib/attractions-service.ts` — нормализация категорий, отсев общих названий и мемориальных табличек, quality-score по Wikidata/Wikipedia/heritage, deduplication, лимит, concurrency и bounded cache мест.
 - `lib/attractions-presentation.ts` — единые честные UI-подписи для `live`, `partial` и `fallback`.
 - `lib/location-search.ts` — debounce, отмена и защита от устаревших ответов поиска города.
 - `lib/combobox-controller.ts` — чистая логика клавиатурной навигации по подсказкам.
@@ -208,7 +208,7 @@ troubleshooting: [`docs/database.md`](docs/database.md).
 
 - Публичный OSRM endpoint предназначен для demo и не подходит как production-зависимость; при его сбое применяется явно отмеченная оценка.
 - Публичный OpenFreeMap не имеет SLA и может быть прекращён; URL стиля настраивается, а список остаётся полноценным без карты.
-- Публичный Overpass может отвечать нестабильно.
+- Публичный Overpass может отвечать нестабильно. Запросы ограничены коротким timeout без повторного POST, общий circuit breaker не размножает запросы во время сбоя, а Redis хранит успешные города и места как stale-if-error резерв.
 - Fallback-каталог разрежен для удалённых регионов.
 - Без OpenTripMap приложение запрашивает реальные места из OpenStreetMap/Overpass. Общие идеи с явной маркировкой используются только при недоступности обоих источников и не выдаются за проверенные достопримечательности.
 - Production providers, operator contacts, legal review, коммерческие API-тарифы и успешный restore drill ещё не подтверждены; это блокеры публичной beta.

@@ -11,6 +11,9 @@ describe("cache keys", () => {
     expect(cacheKey("weather", "p", { b: 2, a: 1 }, "v1")).toBe(cacheKey("weather", "p", { a: 1, b: 2 }, "v1"));
     expect(cacheKey("weather", "p", { a: 1 }, "v1")).not.toBe(cacheKey("weather", "p", { a: 1 }, "v2"));
     expect(cacheKeys.geocode("secret-query")).not.toContain("secret-query");
+    expect(cacheKeys.candidates(55.75001, 37.62001, 150.1)).toBe(
+      cacheKeys.candidates(55.75002, 37.62002, 150.4),
+    );
   });
 });
 
@@ -73,5 +76,49 @@ describe("read-through L2", () => {
     const schema = z.object({ value: z.string().trim() });
     await expect(readThrough({ cache: new MemoryCache(), kind: "weather", key: "normalized", ttlMs: 1000, schema, load: async () => ({ value: "  ready  " }) }))
       .resolves.toEqual({ value: "ready" });
+  });
+
+  it("serves a stale successful value when a provider refresh fails", async () => {
+    let now = 0;
+    const cache = new MemoryCache(() => now);
+    const load = vi.fn()
+      .mockResolvedValueOnce({ value: 1 })
+      .mockRejectedValueOnce(new Error("provider offline"));
+    const options = {
+      cache,
+      kind: "candidates" as const,
+      key: "stale-candidates",
+      ttlMs: 10,
+      staleIfErrorTtlMs: 100,
+      schema: z.object({ value: z.number() }),
+      load,
+    };
+
+    await expect(readThrough(options)).resolves.toEqual({ value: 1 });
+    now = 11;
+    await expect(readThrough(options)).resolves.toEqual({ value: 1 });
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("can preserve cancellation instead of serving stale data", async () => {
+    let now = 0;
+    const cache = new MemoryCache(() => now);
+    const cancelled = new Error("cancelled");
+    const options = {
+      cache,
+      kind: "places" as const,
+      key: "cancelled-stale",
+      ttlMs: 10,
+      staleIfErrorTtlMs: 100,
+      shouldServeStale: (error: unknown) => error !== cancelled,
+      schema: z.object({ value: z.number() }),
+      load: vi.fn()
+        .mockResolvedValueOnce({ value: 1 })
+        .mockRejectedValueOnce(cancelled),
+    };
+
+    await readThrough(options);
+    now = 11;
+    await expect(readThrough(options)).rejects.toBe(cancelled);
   });
 });

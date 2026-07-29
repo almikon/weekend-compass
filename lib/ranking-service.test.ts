@@ -71,6 +71,17 @@ describe("ranking components", () => {
     expect(calculateAttractionsScore([], "nature")).toBe(0);
   });
 
+  it("rewards verified high-quality places over weak objects", () => {
+    const strong: Attraction[] = [
+      { name: "Национальный музей", category: "culture", source: "openstreetmap", quality: 95 },
+      { name: "Историческая усадьба", category: "culture", source: "openstreetmap", quality: 85 },
+    ];
+    const weak = strong.map((item) => ({ ...item, quality: 25 }));
+    expect(calculateAttractionsScore(strong, "culture")).toBeGreaterThan(
+      calculateAttractionsScore(weak, "culture"),
+    );
+  });
+
   it("scores explicit weather and activity preferences", () => {
     const matching = calculatePreferenceScore([day()], natureAttractions, request);
     const mismatching = calculatePreferenceScore(

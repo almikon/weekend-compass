@@ -76,6 +76,7 @@ export interface Attraction {
   category: AttractionCategory;
   distanceKm?: number;
   source: "opentripmap" | "openstreetmap" | "fallback";
+  quality?: number;
 }
 
 export interface AttractionResult {

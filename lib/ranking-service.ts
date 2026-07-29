@@ -94,10 +94,11 @@ function attractionMatchesActivity(attraction: Attraction, activity: Activity): 
 
 export function calculateAttractionsScore(attractions: Attraction[], activity: Activity): number {
   if (!attractions.length) return 0;
-  const quantityScore = Math.min(75, attractions.length * 18);
+  const quantityScore = [0, 20, 35, 45, 52, 55][Math.min(5, attractions.length)];
   const relevant = attractions.filter((item) => attractionMatchesActivity(item, activity)).length;
-  const relevanceScore = (relevant / attractions.length) * 25;
-  return Math.round(clampScore(quantityScore + relevanceScore));
+  const relevanceScore = (relevant / attractions.length) * 20;
+  const qualityScore = average(attractions.map((item) => item.quality ?? 50)) * 0.25;
+  return Math.round(clampScore(quantityScore + relevanceScore + qualityScore));
 }
 
 export function calculatePreferenceScore(

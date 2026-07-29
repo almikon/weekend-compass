@@ -32,7 +32,8 @@ describe("attraction normalization", () => {
         { name: "КРЕМЛЬ!", kinds: ["architecture"], distanceKm: 1 },
         { name: "Без названия", kinds: ["museums"] },
         { name: "Лесной парк", kinds: ["natural"], distanceKm: 4 },
-        { name: "Краеведческий музей", kinds: ["museums"], distanceKm: 0.5 },
+        { name: "Краеведческий музей", kinds: ["museums"], distanceKm: 0.5, quality: 80 },
+        { name: "Мемориальная доска", kinds: ["historic", "memorial_plaque"], distanceKm: 0.1, quality: 100 },
       ],
       "nature",
       2,
@@ -40,8 +41,8 @@ describe("attraction normalization", () => {
 
     expect(result).toEqual({
       items: [
-        { name: "Лесной парк", category: "nature", distanceKm: 4, source: "opentripmap" },
-        { name: "Краеведческий музей", category: "culture", distanceKm: 0.5, source: "opentripmap" },
+        { name: "Лесной парк", category: "nature", distanceKm: 4, source: "opentripmap", quality: 50 },
+        { name: "Краеведческий музей", category: "culture", distanceKm: 0.5, source: "opentripmap", quality: 80 },
       ],
       status: "partial",
     });

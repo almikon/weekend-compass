@@ -69,7 +69,15 @@ const LOW_VALUE_NAMES = new Set([
   "без названия",
   "неизвестно",
   "достопримечательность",
+  "достопримечательности",
   "attraction",
+  "attractions",
+  "аттракцион",
+  "аттракционы",
+  "мемориальная доска",
+  "memorial plaque",
+  "памятник",
+  "monument",
 ]);
 
 function cacheKey(candidate: DestinationCandidate, activity: Activity): string {
@@ -137,7 +145,11 @@ export function normalizeAttractions(
     const name = candidate.name.trim().replace(/\s+/g, " ");
     const key = normalizedNameKey(name);
     const category = normalizeAttractionCategory(candidate.kinds);
-    if (!name || !key || LOW_VALUE_NAMES.has(name.toLocaleLowerCase("ru-RU")) || !category || seen.has(key)) {
+    const quality = Math.round(Math.min(100, Math.max(0, candidate.quality ?? 50)));
+    const isPlaque = candidate.kinds.some((kind) =>
+      ["memorial_plaque", "plaque", "blue_plaque"].includes(kind.toLocaleLowerCase("en-US")),
+    );
+    if (!name || !key || LOW_VALUE_NAMES.has(name.toLocaleLowerCase("ru-RU")) || isPlaque || quality < 20 || !category || seen.has(key)) {
       rejected += 1;
       continue;
     }
@@ -150,12 +162,14 @@ export function normalizeAttractions(
           ? undefined
           : Math.round(candidate.distanceKm * 10) / 10,
       source: candidate.source ?? "opentripmap",
+      quality,
     });
   }
 
   items.sort(
     (a, b) =>
       Number(b.category === activity) - Number(a.category === activity) ||
+      (b.quality ?? 50) - (a.quality ?? 50) ||
       (a.distanceKm ?? Number.POSITIVE_INFINITY) - (b.distanceKm ?? Number.POSITIVE_INFINITY) ||
       a.name.localeCompare(b.name, "ru"),
   );
@@ -235,6 +249,9 @@ export function createAttractionsService(
             kind: "places",
             key: cacheKeys.places(candidate.latitude, candidate.longitude, activity),
             ttlMs: (value) => value.status === "fallback" ? fallbackCacheTtlMs : cacheTtlMs,
+            staleIfErrorTtlMs: 7 * 24 * 60 * 60 * 1000,
+            shouldServeStale: (error) =>
+              !(error instanceof ProviderError && error.code === "REQUEST_CANCELLED"),
             schema: attractionResultSchema,
             load,
           }) : await load();

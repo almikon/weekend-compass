@@ -5,9 +5,9 @@ describe("attractions source labels", () => {
   it("does not present fallback ideas as verified places", () => {
     expect(getAttractionsPresentation("live")).toEqual({
       title: "Что посмотреть",
-      note: "Места из OpenTripMap",
+      note: "Места из открытых картографических источников",
     });
-    expect(getAttractionsPresentation("partial").note).toContain("Неполные данные");
+    expect(getAttractionsPresentation("partial").note).toContain("могут быть неполными");
     expect(getAttractionsPresentation("fallback")).toEqual({
       title: "Идеи для поездки",
       note: "Общие идеи — реальные места не проверены",

@@ -148,7 +148,7 @@ export async function searchDestinations(
         ? ["Для части направлений дорожный маршрут недоступен: расстояние и время в пути оценены приблизительно."]
         : []),
       ...(destinations.some((destination) => destination.attractionsStatus === "partial")
-        ? ["Для части направлений OpenTripMap вернул неполные данные о местах."]
+        ? ["Для части направлений внешние источники вернули неполные данные о местах."]
         : []),
       ...(destinations.some((destination) => destination.attractionsStatus === "fallback")
         ? ["Для части направлений проверенные места недоступны: показаны общие идеи для поездки, а не реальные достопримечательности."]

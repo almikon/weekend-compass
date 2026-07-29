@@ -23,6 +23,7 @@ import { cacheKeys } from "./cache/keys";
 import { readThrough } from "./cache/read-through";
 import { candidatesSchema, geocodingResultsSchema } from "./cache/schemas";
 import { recordCacheMetric } from "./cache/metrics";
+import { haversineKm } from "./geo";
 import type {
   Coordinates,
   DailyForecast,
@@ -83,6 +84,21 @@ const overpassResponseSchema = z.object({
       id: z.number(),
       lat: z.number().finite().min(-90).max(90),
       lon: z.number().finite().min(-180).max(180),
+      tags: z.record(z.string(), z.string()).optional(),
+    }),
+  ),
+});
+
+const overpassPlacesResponseSchema = z.object({
+  elements: z.array(
+    z.object({
+      id: z.number(),
+      lat: z.number().finite().min(-90).max(90).optional(),
+      lon: z.number().finite().min(-180).max(180).optional(),
+      center: z.object({
+        lat: z.number().finite().min(-90).max(90),
+        lon: z.number().finite().min(-180).max(180),
+      }).optional(),
       tags: z.record(z.string(), z.string()).optional(),
     }),
   ),
@@ -298,6 +314,50 @@ export function adaptOpenTripMapResponse(input: unknown): PlaceCandidate[] {
   }));
 }
 
+function overpassPlaceKinds(tags: Record<string, string>): string[] {
+  const kinds = new Set<string>();
+  if (tags.tourism) {
+    kinds.add(tags.tourism);
+    if (tags.tourism === "museum") kinds.add("museums");
+    if (tags.tourism === "gallery") kinds.add("cultural");
+    if (tags.tourism === "viewpoint") kinds.add("view_points");
+    if (["attraction", "information"].includes(tags.tourism)) kinds.add("interesting_places");
+    if (["zoo", "theme_park"].includes(tags.tourism)) kinds.add("amusements");
+  }
+  if (tags.historic) kinds.add("historic");
+  if (tags.leisure) {
+    kinds.add(tags.leisure);
+    if (tags.leisure === "park") kinds.add("parks");
+    if (tags.leisure === "garden") kinds.add("gardens");
+    if (tags.leisure === "nature_reserve") kinds.add("nature");
+  }
+  if (tags.natural) kinds.add("natural");
+  if (tags.amenity === "theatre") kinds.add("theatre");
+  if (tags.amenity === "arts_centre") kinds.add("cultural");
+  return [...kinds];
+}
+
+export function adaptOverpassPlacesResponse(
+  input: unknown,
+  origin: Coordinates,
+): PlaceCandidate[] {
+  const data = parseProviderResponse(overpassPlacesResponseSchema, input, "overpass");
+  return data.elements.flatMap((item) => {
+    const tags = item.tags ?? {};
+    const name = tags["name:ru"] ?? tags.name;
+    const latitude = item.lat ?? item.center?.lat;
+    const longitude = item.lon ?? item.center?.lon;
+    const kinds = overpassPlaceKinds(tags);
+    if (!name || latitude === undefined || longitude === undefined || kinds.length === 0) return [];
+    return [{
+      name,
+      kinds,
+      distanceKm: haversineKm(origin, { latitude, longitude }),
+      source: "openstreetmap" as const,
+    }];
+  });
+}
+
 export function adaptOsrmRouteResponse(input: unknown) {
   const data = parseProviderResponse(osrmRouteResponseSchema, input, "osrm");
   const route = data.routes?.[0];
@@ -414,32 +474,56 @@ export const weatherProvider = createWeatherService(openMeteoWeatherProvider, {
 export function createPlacesProvider(client: HttpClient = httpClient): PlacesProvider {
   return {
     async findAttractions(city) {
-      const key = getServerConfig().openTripMapApiKey;
-      if (!key) {
-        throw new ProviderError(
-          "PROVIDER_UNAVAILABLE",
-          "OpenTripMap API key is not configured",
-          "opentripmap",
-        );
+      const config = getServerConfig();
+      const key = config.openTripMapApiKey;
+      if (key) {
+        try {
+          const params = new URLSearchParams({
+            radius: "7000",
+            lon: String(city.longitude),
+            lat: String(city.latitude),
+            rate: "2",
+            limit: "12",
+            format: "json",
+            apikey: key,
+          });
+          const data = await fetchProviderJson(
+            `${config.openTripMapApiBaseUrl}/0.1/ru/places/radius?${params}`,
+            "opentripmap",
+            {},
+            9000,
+            undefined,
+            client,
+          );
+          return adaptOpenTripMapResponse(data);
+        } catch (error) {
+          if (error instanceof ProviderError && error.code === "REQUEST_CANCELLED") throw error;
+          logServer("warn", "opentripmap_places_fallback", {
+            errorName: error instanceof Error ? error.name : "UnknownError",
+          });
+        }
       }
-      const params = new URLSearchParams({
-        radius: "7000",
-        lon: String(city.longitude),
-        lat: String(city.latitude),
-        rate: "2",
-        limit: "12",
-        format: "json",
-        apikey: key,
-      });
+
+      const radiusMeters = 7000;
+      const query = `[out:json][timeout:15];(
+        nwr["name"]["tourism"~"attraction|museum|gallery|viewpoint|zoo|theme_park"](around:${radiusMeters},${city.latitude},${city.longitude});
+        nwr["name"]["historic"](around:${radiusMeters},${city.latitude},${city.longitude});
+        nwr["name"]["leisure"~"park|garden|nature_reserve"](around:${radiusMeters},${city.latitude},${city.longitude});
+        nwr["name"]["natural"~"peak|waterfall|beach|wood"](around:${radiusMeters},${city.latitude},${city.longitude});
+        nwr["name"]["amenity"~"theatre|arts_centre"](around:${radiusMeters},${city.latitude},${city.longitude});
+      );out center tags 60;`;
       const data = await fetchProviderJson(
-        `${getServerConfig().openTripMapApiBaseUrl}/0.1/ru/places/radius?${params}`,
-        "opentripmap",
-        {},
-        9000,
-        undefined,
+        `${config.overpassApiBaseUrl}/api/interpreter`,
+        "overpass",
+        { method: "POST", body: new URLSearchParams({ data: query }) },
+        18000,
+        { maxAttempts: 2, retryableMethods: new Set(["POST"]) },
         client,
       );
-      return adaptOpenTripMapResponse(data);
+      return adaptOverpassPlacesResponse(
+        data,
+        { latitude: city.latitude, longitude: city.longitude },
+      );
     }
   };
 }

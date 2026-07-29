@@ -4,6 +4,7 @@ import {
   adaptGeocodingResponse,
   adaptOpenTripMapResponse,
   adaptOsrmRouteResponse,
+  adaptOverpassPlacesResponse,
   adaptOverpassResponse,
   adaptWeatherResponse,
   createPlacesProvider,
@@ -236,5 +237,30 @@ describe("OpenTripMap adapter", () => {
         source: "live",
       })).rejects.toBeInstanceOf(ProviderError);
     delete process.env.OPENTRIPMAP_API_KEY;
+  });
+});
+
+describe("OpenStreetMap places adapter", () => {
+  it("normalizes named nodes and way centers as real attractions", () => {
+    const places = adaptOverpassPlacesResponse({
+      elements: [
+        { id: 1, lat: 55.08, lon: 38.78, tags: { name: "Local museum", tourism: "museum" } },
+        { id: 2, center: { lat: 55.09, lon: 38.79 }, tags: { name: "Central park", leisure: "park" } },
+        { id: 3, lat: 55.1, lon: 38.8, tags: { tourism: "attraction" } },
+      ],
+    }, { latitude: 55.0794, longitude: 38.7783 });
+
+    expect(places).toHaveLength(2);
+    expect(places[0]).toMatchObject({
+      name: "Local museum",
+      kinds: expect.arrayContaining(["museum", "museums"]),
+      source: "openstreetmap",
+    });
+    expect(places[1]).toMatchObject({
+      name: "Central park",
+      kinds: expect.arrayContaining(["park", "parks"]),
+      source: "openstreetmap",
+    });
+    expect(places.every((place) => typeof place.distanceKm === "number")).toBe(true);
   });
 });

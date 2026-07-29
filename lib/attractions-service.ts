@@ -149,7 +149,7 @@ export function normalizeAttractions(
         candidate.distanceKm === undefined
           ? undefined
           : Math.round(candidate.distanceKm * 10) / 10,
-      source: "opentripmap",
+      source: candidate.source ?? "opentripmap",
     });
   }
 

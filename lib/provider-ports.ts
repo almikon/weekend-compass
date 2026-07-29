@@ -12,6 +12,7 @@ export interface PlaceCandidate {
   name: string;
   kinds: string[];
   distanceKm?: number;
+  source?: "opentripmap" | "openstreetmap";
 }
 
 export interface GeocodingProvider {

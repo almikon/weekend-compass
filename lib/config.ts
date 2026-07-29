@@ -45,7 +45,7 @@ export function getProviderConfigurationHealth(): ProviderConfigurationHealth {
   const config = getServerConfig();
   const openTripMapConfigured = Boolean(config.openTripMapApiKey);
   return {
-    status: openTripMapConfigured ? "ok" : "degraded",
+    status: "ok",
     providers: {
       openMeteo: { configured: true },
       overpass: { configured: true },

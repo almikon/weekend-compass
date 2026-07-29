@@ -17,7 +17,11 @@ describe("provider configuration health", () => {
     expect(getServerConfig().weatherApiBaseUrl).toBe("https://api.open-meteo.com");
   });
 
-  it("reports the optional OpenTripMap integration as degraded without exposing secrets", () => {
+  it("keeps the OpenStreetMap fallback ready and never exposes an optional OpenTripMap key", () => {
+    const fallbackHealth = getProviderConfigurationHealth();
+    expect(fallbackHealth.status).toBe("ok");
+    expect(fallbackHealth.providers.openTripMap.configured).toBe(false);
+
     process.env.OPENTRIPMAP_API_KEY = "health-check-secret";
     const health = getProviderConfigurationHealth();
 

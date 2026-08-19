@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { requireSession } from "@/lib/auth-guard";
+import { requireFreshSession } from "@/lib/auth-guard";
 import { getRepositories } from "@/lib/storage";
 import { enforceRateLimit } from "@/lib/security/rate-limit";
 
 export async function GET(request: Request) {
-  const auth = await requireSession(request);
+  const auth = await requireFreshSession(request);
   if (!auth.ok) return auth.response;
   const limited = await enforceRateLimit(request, "read", auth.session.user.id);
   if (limited) return limited;

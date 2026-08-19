@@ -5,3 +5,5 @@
 Если verification/reset письмо не пришло: проверить `AUTH_EMAIL_ENABLED`, наличие sender/key без вывода значений, подтверждение домена, Resend dashboard по безопасному provider request id и метрику `auth_email_rejected`. Пользователь повторяет отправку штатной кнопкой после cooldown. Support не создаёт токены вручную и не просит пароль.
 
 При outage отключить новые регистрации, не отключая проверку уже выданных токенов, Google sign-in и guest search. После восстановления повторную доставку запускает пользователь; verification records вручную не удалять.
+
+При подозрении на захват владелец использует «Выйти на остальных устройствах», затем меняет пароль с включённым отзывом других сессий. Оператор может инвалидировать server sessions штатным Better Auth механизмом, но не читает session tokens, password hashes или provider tokens. Export/delete требуют свежую reauthentication; код `REAUTH_REQUIRED` не обходить вручную.

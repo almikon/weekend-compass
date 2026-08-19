@@ -235,7 +235,7 @@ export class DrizzleProfileRepository implements ProfileRepository {
   }
 
   async exportData(ownerId: string): Promise<UserDataExport | null> {
-    const [account] = await this.db.select({ id: users.id, email: users.email, createdAt: users.createdAt }).from(users).where(eq(users.id, ownerId)).limit(1);
+    const [account] = await this.db.select({ email: users.email, createdAt: users.createdAt }).from(users).where(eq(users.id, ownerId)).limit(1);
     if (!account) return null;
     const preferences = await this.getPreferences(ownerId);
     const ownedSearches = await this.db.select({

@@ -2,6 +2,9 @@ import { toNextJsHandler } from "better-auth/next-js";
 import { getAuth, isAuthConfigured } from "@/lib/auth";
 import { cloneRequestWithBodyLimit, RequestBodyError } from "@/lib/security/body";
 import { enforceIdentifierRateLimit, enforceRateLimit } from "@/lib/security/rate-limit";
+import { getOptionalSession } from "@/lib/auth";
+import { requireFreshSession } from "@/lib/auth-guard";
+import { queueAuthEmail } from "@/lib/email";
 
 function unavailable() {
   return Response.json({ error: "Авторизация пока не настроена" }, { status: 503 });
@@ -39,7 +42,18 @@ export async function POST(request: Request) {
       }
     }
     if (!handlers) return unavailable();
-    return handlers.POST(bounded);
+    const path = new URL(bounded.url).pathname;
+    const changePassword = path.endsWith("/change-password");
+    const sessionChange = path.endsWith("/revoke-session") || path.endsWith("/revoke-other-sessions");
+    if (changePassword) {
+      const fresh = await requireFreshSession(bounded);
+      if (!fresh.ok) return fresh.response;
+    }
+    const session = changePassword || sessionChange ? await getOptionalSession(bounded) : null;
+    const response = await handlers.POST(bounded);
+    if (changePassword && response.ok && session) queueAuthEmail({ template: "security-notification", to: session.user.email, title: "Пароль изменён — Weekend Compass", message: "Пароль вашего аккаунта был изменён. Если это были не вы, восстановите доступ и завершите все сеансы." });
+    if (sessionChange && response.ok && session) queueAuthEmail({ template: "security-notification", to: session.user.email, title: "Сеанс завершён — Weekend Compass", message: "Один или несколько сеансов вашего аккаунта были завершены. Если это были не вы, измените пароль." });
+    return response;
   } catch (error) {
     if (error instanceof RequestBodyError) return Response.json({ error: error.message }, { status: error.status });
     throw error;

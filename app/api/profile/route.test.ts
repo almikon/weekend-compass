@@ -9,13 +9,17 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth-guard", async () => {
   const { NextResponse } = await import("next/server");
+  const session = async () => state.userId
+      ? { ok: true, session: { user: { id: state.userId, email: "owner@example.test" } } }
+      : { ok: false, response: NextResponse.json({ error: "Требуется вход" }, { status: 401 }) };
   return {
-    requireSession: async () => state.userId
-      ? { ok: true, session: { user: { id: state.userId } } }
-      : { ok: false, response: NextResponse.json({ error: "Требуется вход" }, { status: 401 }) },
+    requireSession: session,
+    requireFreshSession: session,
     rejectCrossOriginMutation: () => null,
   };
 });
+
+vi.mock("@/lib/auth", () => ({ getAuth: () => ({ api: { signOut: vi.fn(async () => new Response(null, { headers: { "Set-Cookie": "weekend-compass.session_token=; Max-Age=0; Path=/" } })) } }) }));
 
 vi.mock("@/lib/storage", () => ({
   getRepositories: () => ({ profiles: {

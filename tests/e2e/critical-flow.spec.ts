@@ -99,8 +99,27 @@ test("auth page offers Google and email/password without unsafe redirect", async
   await expect(page.getByLabel("Пароль")).toHaveAttribute("autocomplete", "new-password");
 });
 
+test("account recovery and deletion screens remain usable on mobile", async ({ page }) => {
+  await page.goto("/auth/reauth?next=%2Fprofile%23security");
+  await expect(page.getByRole("heading", { name: "Подтвердите, что это вы" })).toBeVisible();
+  await expect(page.getByLabel("Текущий пароль")).toHaveAttribute("autocomplete", "current-password");
+  await page.goto("/profile/delete");
+  await expect(page.getByRole("heading", { name: "Удалить аккаунт" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Удалить аккаунт навсегда" })).toBeDisabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => document.documentElement.clientWidth));
+});
+
 test("@a11y auth page has no serious or critical axe violations", async ({ page }) => {
   await page.goto("/auth");
   const result = await new AxeBuilder({ page }).analyze();
+  expect(result.violations.filter((item) => ["serious", "critical"].includes(item.impact ?? ""))).toEqual([]);
+});
+
+test("@a11y account recovery screens have no serious or critical axe violations", async ({ page }) => {
+  await page.goto("/auth/reauth?next=%2Fprofile");
+  let result = await new AxeBuilder({ page }).analyze();
+  expect(result.violations.filter((item) => ["serious", "critical"].includes(item.impact ?? ""))).toEqual([]);
+  await page.goto("/profile/delete");
+  result = await new AxeBuilder({ page }).analyze();
   expect(result.violations.filter((item) => ["serious", "critical"].includes(item.impact ?? ""))).toEqual([]);
 });

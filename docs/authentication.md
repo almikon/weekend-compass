@@ -20,8 +20,14 @@ Email/password использует встроенные verification/reset toke
 | `PUT /api/profile` | сохранить настройки | DB session, JSON-only, same-origin, Zod allowlist |
 | `GET /api/profile/export` | JSON-экспорт аккаунта, настроек и собственных поисков | DB session, owner predicate, `no-store` |
 | `DELETE /api/profile` | удалить аккаунт | DB session, same-origin, явная фраза `УДАЛИТЬ` |
+| `GET /api/account/security` | masked account summary | DB session, safe field allowlist, `no-store` |
+| `POST /api/account/reauth/complete` | свежая password reauthentication | DB session, JSON/same-origin, отдельный rate limit |
 
 Owner ID никогда не читается из body. Repository получает его только из проверенной сессии. Экспорт не содержит OAuth tokens, session tokens, IP, User-Agent, analytics events, request IDs или логов.
+
+Смена пароля, полный экспорт и удаление требуют сессию не старше `AUTH_FRESH_SESSION_MAX_AGE_SECONDS` (default 600) либо успешную повторную проверку текущего пароля. Fresh proof подписан для конкретного server session token, хранится в отдельной HttpOnly cookie и не заменяет основную сессию. UI не получает внутренние user/provider ids.
+
+Account center показывает безопасную metadata активных сеансов и использует штатные Better Auth endpoints для смены пароля и отзыва. IP и User-Agent намеренно не собираются. Удаление выполняется транзакцией репозитория, а auth cookie очищается штатным `signOut`, без ручного конструирования имени cookie.
 
 То же правило применяется к `/api/favorites` и `/api/history`: favorite snapshot
 создаётся только из результата собственного поиска, а чтение, удаление, очистка

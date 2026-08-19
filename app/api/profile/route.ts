@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
-import { rejectCrossOriginMutation, requireSession } from "@/lib/auth-guard";
+import { rejectCrossOriginMutation, requireFreshSession, requireSession } from "@/lib/auth-guard";
+import { getAuth } from "@/lib/auth";
 import { DEFAULT_PROFILE_PREFERENCES, profilePreferencesSchema } from "@/lib/profile";
 import { getRepositories } from "@/lib/storage";
 import { readJsonBody, RequestBodyError } from "@/lib/security/body";
 import { enforceRateLimit } from "@/lib/security/rate-limit";
+import { queueAuthEmail } from "@/lib/email";
 
 export async function GET(request: Request) {
-  const auth = await requireSession(request);
+  const auth = await requireFreshSession(request);
   if (!auth.ok) return auth.response;
   const limited = await enforceRateLimit(request, "read", auth.session.user.id);
   if (limited) return limited;
@@ -41,10 +43,10 @@ export async function DELETE(request: Request) {
   try { body = await readJsonBody(request, 1024) as { confirmation?: unknown } | null; }
   catch (error) { return error instanceof RequestBodyError ? NextResponse.json({ error: error.message }, { status: error.status }) : NextResponse.json({ error: "Invalid body" }, { status: 400 }); }
   if (body?.confirmation !== "УДАЛИТЬ") return NextResponse.json({ error: "Введите УДАЛИТЬ для подтверждения" }, { status: 400 });
+  const signedOut = await getAuth().api.signOut({ headers: request.headers, asResponse: true });
+  queueAuthEmail({ template: "security-notification", to: auth.session.user.email, title: "Аккаунт удалён — Weekend Compass", message: "Ваш аккаунт Weekend Compass был удалён. Если это были не вы, обратитесь в поддержку." });
   await getRepositories().profiles.deleteAccount(auth.session.user.id);
   const response = NextResponse.json({ deleted: true });
-  const expires = "Max-Age=0; Path=/; HttpOnly; SameSite=Lax";
-  response.headers.append("Set-Cookie", `weekend-compass.session_token=; ${expires}`);
-  response.headers.append("Set-Cookie", `__Secure-weekend-compass.session_token=; ${expires}; Secure`);
+  for (const cookie of signedOut.headers.getSetCookie()) response.headers.append("Set-Cookie", cookie);
   return response;
 }

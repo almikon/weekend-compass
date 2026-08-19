@@ -5,6 +5,7 @@ import { geocodeSuccessV1, providerCasesV1 } from "../fixtures/providers-v1";
 async function isolate(page: Page, response = providerCasesV1.success, seedConsent = true) {
   if (seedConsent) await page.addInitScript(() => localStorage.setItem("weekend-compass.consent", JSON.stringify({ version: "2026-07-22.v1", analytics: false, decidedAt: "2026-07-22T00:00:00Z" })));
   await page.route("**/api/profile", (route) => route.fulfill({ status: 401, json: { error: "Unauthorized" } }));
+  await page.route("**/api/auth/get-session", (route) => route.fulfill({ json: null }));
   await page.route("**/api/geocode**", (route) => route.fulfill({ json: { results: geocodeSuccessV1 } }));
   await page.route("**/api/search", (route) => route.fulfill({ json: response }));
   await page.route("**/api/analytics/events", (route) => route.fulfill({ status: 202, json: { accepted: true } }));
@@ -78,4 +79,28 @@ test("legal links, consent withdrawal and geolocation disclosure work", async ({
   await expect(page.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
   await page.getByRole("button", { name: "Использовать геолокацию" }).click();
   expect(await page.evaluate(() => (window as unknown as { geoCalls?: number }).geoCalls ?? 0)).toBe(1);
+});
+
+test("auth page offers Google and email/password without unsafe redirect", async ({ page }) => {
+  let payload: Record<string, unknown> | null = null;
+  await page.route("**/api/auth/sign-in/email", async (route) => {
+    payload = route.request().postDataJSON() as Record<string, unknown>;
+    await route.fulfill({ status: 401, json: { error: "invalid credentials" } });
+  });
+  await page.goto("/auth?next=%2Fsaved");
+  await expect(page.getByRole("button", { name: "Продолжить с Google" })).toBeVisible();
+  await page.getByLabel("Электронная почта").fill("traveler@example.com");
+  await page.getByLabel("Пароль").fill("long-test-password");
+  await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await expect(page.locator(".auth-alert")).toContainText("Неверная почта или пароль");
+  expect(payload).toEqual(expect.objectContaining({ email: "traveler@example.com", password: "long-test-password", callbackURL: "/saved" }));
+  await page.getByRole("tab", { name: "Регистрация" }).click();
+  await expect(page.getByLabel("Имя")).toBeVisible();
+  await expect(page.getByLabel("Пароль")).toHaveAttribute("autocomplete", "new-password");
+});
+
+test("@a11y auth page has no serious or critical axe violations", async ({ page }) => {
+  await page.goto("/auth");
+  const result = await new AxeBuilder({ page }).analyze();
+  expect(result.violations.filter((item) => ["serious", "critical"].includes(item.impact ?? ""))).toEqual([]);
 });

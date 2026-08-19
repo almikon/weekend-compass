@@ -8,10 +8,12 @@ const DAY = 60 * 60 * 24;
 export function isAuthConfigured(): boolean {
   return Boolean(
     process.env.DATABASE_URL &&
-    process.env.BETTER_AUTH_SECRET &&
-    process.env.GITHUB_CLIENT_ID &&
-    process.env.GITHUB_CLIENT_SECRET,
+    process.env.BETTER_AUTH_SECRET,
   );
+}
+
+export function isGoogleAuthConfigured(): boolean {
+  return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 }
 
 function trustedOrigins(): string[] {
@@ -24,6 +26,12 @@ function trustedOrigins(): string[] {
 
 function createAuth() {
   if (!isAuthConfigured()) throw new Error("Authentication is not configured");
+  const socialProviders = isGoogleAuthConfigured() ? {
+    google: {
+      clientId: process.env.GOOGLE_CLIENT_ID!,
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+    },
+  } : {};
   return betterAuth({
     appName: "Weekend Compass",
     baseURL: process.env.BETTER_AUTH_URL ?? process.env.NEXT_PUBLIC_APP_URL,
@@ -33,11 +41,17 @@ function createAuth() {
       schema: { user: users, session: authSessions, account: authAccounts, verification: authVerifications },
       transaction: true,
     }),
-    socialProviders: {
-      github: {
-        clientId: process.env.GITHUB_CLIENT_ID!,
-        clientSecret: process.env.GITHUB_CLIENT_SECRET!,
-        scope: ["read:user", "user:email"],
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: 10,
+      maxPasswordLength: 128,
+      autoSignIn: true,
+    },
+    socialProviders,
+    account: {
+      accountLinking: {
+        enabled: true,
+        allowDifferentEmails: false,
       },
     },
     session: {

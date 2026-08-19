@@ -11,7 +11,7 @@ export default function ProfilePage() {
 
   useEffect(() => {
     fetch("/api/profile", { cache: "no-store" }).then(async (response) => {
-      if (response.status === 401) { window.location.assign("/"); return null; }
+      if (response.status === 401) { window.location.assign("/auth?next=/profile"); return null; }
       if (!response.ok) throw new Error();
       return response.json();
     }).then((data) => { if (data) { setValues(data.preferences); setStatus(""); } }).catch(() => setStatus("Не удалось загрузить профиль."));
@@ -39,7 +39,7 @@ export default function ProfilePage() {
   return <main className="profile-page">
     <Link href="/">← Вернуться к поиску</Link>
     <h1>Профиль поездок</h1>
-    <p>Храним только email провайдера, идентификатор входа и эти настройки. Каждый поиск можно изменить отдельно.</p>
+    <p>Храним email аккаунта, идентификатор способа входа и эти настройки. Каждый поиск можно изменить отдельно.</p>
     <form className="profile-card" onSubmit={save}>
       <label>Транспорт<select value={values.transport} onChange={(event) => update("transport", event.target.value as ProfilePreferences["transport"])}><option value="any">Любой</option><option value="car">Автомобиль</option><option value="public_transport">Общественный транспорт</option></select></label>
       <label>Максимальное время в пути, минут<input type="number" min="15" max="1440" value={values.maxTravelMinutes} onChange={(event) => update("maxTravelMinutes", Number(event.target.value))}/></label>

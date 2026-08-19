@@ -70,8 +70,8 @@ npm run dev
 | `BETTER_AUTH_SECRET` | Для аккаунтов | Серверный ключ подписи auth cookie, минимум 32 случайных байта |
 | `BETTER_AUTH_URL` | Для аккаунтов | Канонический origin приложения и OAuth callback base URL |
 | `NEXT_PUBLIC_APP_URL` | Для аккаунтов | Публичный origin в trusted-origin allowlist |
-| `GITHUB_CLIENT_ID` | Для аккаунтов | Client ID GitHub OAuth App |
-| `GITHUB_CLIENT_SECRET` | Для аккаунтов | Client secret GitHub OAuth App; только server-side secret |
+| `GOOGLE_CLIENT_ID` | Для входа через Google | Client ID Google OAuth Web Application |
+| `GOOGLE_CLIENT_SECRET` | Для входа через Google | Client secret Google OAuth; только server-side secret |
 
 Секрет хранится только в `.env.local`. Файл игнорируется Git и не должен попадать в логи или клиентский bundle.
 
@@ -216,6 +216,6 @@ troubleshooting: [`docs/database.md`](docs/database.md).
 
 ## Текущий этап
 
-Спринты 1–21 реализованы. Основной сценарий декомпозирован, управляется с клавиатуры и показывает `initial`, `loading`, `success`, `partial`, `empty`, `error` и `fallback`. PostgreSQL хранит поиски, результаты и события через repository-интерфейсы; Redis координирует cache/rate limits. GitHub-вход добавляет серверные сессии, профиль, избранное и историю. CI/CD, observability, нагрузочные safeguards, consent и legal/operations runbooks готовы репозиторно; организационные go-live блокеры перечислены в production checklist.
+Спринты 1–21 реализованы. Основной сценарий декомпозирован, управляется с клавиатуры и показывает `initial`, `loading`, `success`, `partial`, `empty`, `error` и `fallback`. PostgreSQL хранит поиски, результаты и события через repository-интерфейсы; Redis координирует cache/rate limits. Вход через Google или email/password добавляет серверные сессии, профиль, избранное и историю. CI/CD, observability, нагрузочные safeguards, consent и legal/operations runbooks готовы репозиторно; организационные go-live блокеры перечислены в production checklist.
 
 UI проверен на ширинах 320, 480, 768 px и desktop. Тесты критического сценария проверяют ARIA-разметку и live-регионы без отдельного DOM-фреймворка; чистые контроллеры combobox и выдачи тестируются напрямую в Vitest.

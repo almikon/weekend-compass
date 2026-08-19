@@ -18,7 +18,7 @@ export default function SavedPage() {
     setLoading(true); setError("");
     try {
       const [favoriteResponse, historyResponse] = await Promise.all([fetch("/api/favorites", { cache: "no-store" }), fetch("/api/history?limit=10", { cache: "no-store" })]);
-      if (favoriteResponse.status === 401 || historyResponse.status === 401) { window.location.assign("/?loginRequired=saved"); return; }
+      if (favoriteResponse.status === 401 || historyResponse.status === 401) { window.location.assign("/auth?next=/saved"); return; }
       if (!favoriteResponse.ok || !historyResponse.ok) throw new Error();
       const favoriteData = await favoriteResponse.json() as { items: FavoriteItem[] };
       const historyData = await historyResponse.json() as { items: HistoryItem[]; nextCursor: string | null };

@@ -144,7 +144,7 @@ integration("PostgreSQL repositories", () => {
 
   it("deletes identity, preferences and sessions while anonymizing retained searches", async () => {
     await db.insert(users).values({ id: "delete-me", name: "D", email: "delete@example.test" });
-    await db.insert(authAccounts).values({ id: "account-delete", accountId: "42", providerId: "github", userId: "delete-me" });
+    await db.insert(authAccounts).values({ id: "account-delete", accountId: "42", providerId: "google", userId: "delete-me" });
     await db.insert(authSessions).values({ id: "session-delete", token: "token-delete", userId: "delete-me", expiresAt: new Date(Date.now() + 60_000) });
     await db.insert(userPreferences).values({ userId: "delete-me" });
     const input = request();

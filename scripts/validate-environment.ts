@@ -17,6 +17,8 @@ if (["staging", "production"].includes(environment)) {
   requireSecret("RATE_LIMIT_HMAC_SECRET", 32);
   requireSecret("BETTER_AUTH_URL");
   requireSecret("NEXT_PUBLIC_APP_URL");
+  requireSecret("GOOGLE_CLIENT_ID");
+  requireSecret("GOOGLE_CLIENT_SECRET");
   requireSecret("APP_USER_AGENT");
   requireSecret("DEPLOYMENT_REGION");
   if ((process.env.ROUTING_API_BASE_URL ?? "").includes("router.project-osrm.org")) {

@@ -4,7 +4,7 @@
 
 ## Auth и identity (обновление Спринта 13)
 
-- GitHub OAuth создаёт операционную зависимость от availability и корректной callback-конфигурации провайдера; гостевой поиск остаётся fallback.
+- Google OAuth создаёт операционную зависимость от availability и корректной callback-конфигурации провайдера; email/password и гостевой поиск остаются fallback. До production нужен почтовый канал для verification/reset.
 - Ошибка trusted-origin/base URL может блокировать вход, а слишком широкий allowlist создаёт CSRF/open-redirect риск. Production использует точные origins.
 - Process-local auth rate limiting не координируется между replicas. До Спринта 16 это явно ограничивает безопасный масштаб auth endpoints.
 - OAuth access/refresh tokens хранятся server-side в `auth_accounts`; доступ к БД и backup должен быть ограничен, а секреты — ротируемы.

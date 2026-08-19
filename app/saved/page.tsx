@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { FavoriteItem, HistoryItem } from "@/lib/storage/contracts";
 import { historicalDataLabel } from "@/lib/saved-trips";
 import { trackClientEvent } from "@/lib/client-analytics";
+import { trackAccountFunnel } from "@/lib/account-funnel";
 import Link from "next/link";
 import { runRepeatedSearch } from "@/lib/repeat-search";
 
@@ -65,6 +66,7 @@ export default function SavedPage() {
       const result = await runRepeatedSearch(searchId);
       sessionStorage.setItem("weekend-compass.repeated-search", JSON.stringify(result));
       trackClientEvent({ eventName: "search_repeated", searchId: result.request.searchId });
+      trackAccountFunnel("first_repeated_search", true);
       window.location.assign("/?repeated=1");
     } catch { setError("Не удалось повторить поиск со свежими данными."); setBusy(""); }
   }

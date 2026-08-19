@@ -24,7 +24,8 @@
     "env:check": "tsx scripts/validate-environment.ts",
     "smoke": "tsx scripts/smoke.ts",
     "load:mock": "tsx load/mock-server.ts",
-    "backup:drill": "tsx scripts/backup-restore-drill.ts"
+    "backup:drill": "tsx scripts/backup-restore-drill.ts",
+    "account:deletion-drill": "tsx scripts/account-deletion-drill.ts"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "1.6.23",
@@ -63,7 +64,8 @@
     "@esbuild-kit/core-utils": {
       "esbuild": "0.25.12"
     },
-    "postcss": "8.5.10",
+    "postcss": "8.5.23",
+    "nanoid": "3.3.18",
     "sharp": "0.35.3"
   }
 }

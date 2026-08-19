@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { logServer } from "../logger";
 import type { AuthEmailMessage, EmailSender } from "./contracts";
 import { ResendEmailSender } from "./resend";
+import { recordAuthEmail, type EmailPurpose } from "../auth-observability";
 
 export interface AuthEmailConfig {
   enabled: boolean;
@@ -42,16 +43,16 @@ export function createEmailSender(config = getAuthEmailConfig()): EmailSender {
   return config.enabled ? new ResendEmailSender(config.apiKey!, config.from!) : new NoopEmailSender();
 }
 
-function recipientDomain(address: string): string {
-  return address.split("@").at(-1)?.toLowerCase() || "invalid";
-}
-
 export async function deliverAuthEmail(message: AuthEmailMessage, sender = createEmailSender()): Promise<void> {
+  const started = performance.now();
+  const purpose = message.template.replaceAll("-", "_") as EmailPurpose;
   try {
     const result = await sender.send(message);
-    logServer("info", "auth_email_accepted", { templateId: message.template, provider: result.provider, providerRequestId: result.requestId, recipientDomain: recipientDomain(message.to) });
+    recordAuthEmail(purpose, "accepted", performance.now() - started);
+    logServer("info", "auth_email_accepted", { templateId: message.template, provider: result.provider });
   } catch (error) {
-    logServer("error", "auth_email_rejected", { templateId: message.template, errorName: error instanceof Error ? error.name : "UnknownError", recipientDomain: recipientDomain(message.to) });
+    recordAuthEmail(purpose, "rejected", performance.now() - started);
+    logServer("error", "auth_email_rejected", { templateId: message.template, errorName: error instanceof Error ? error.name : "UnknownError" });
   }
 }
 

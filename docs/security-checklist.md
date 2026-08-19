@@ -5,6 +5,10 @@
 - [ ] Recovery codes отсутствуют в logs, telemetry, email и export contract tests.
 - [ ] Virtual authenticator и реальный staging passkey smoke пройдены.
 - [ ] TOTP lockout и одноразовый recovery code проверены на общей БД/Redis rate limit.
+- [x] Auth/email/product metrics имеют только bounded labels и redaction contract tests.
+- [x] Export v2 исключает provider/session/passkey/TOTP secrets и direct identifiers сверх запрошенного profile email/name.
+- [x] Deletion drill отказывается работать без isolated database с именем `*_test`.
+- [ ] Dated staging OAuth/email/outage/load/deletion/restore evidence приложено к release record.
 
 - [x] Публичные cost-sensitive endpoints имеют отдельные rate-limit policy.
 - [x] Redis fixed-window update атомарен; concurrent unit test проходит.

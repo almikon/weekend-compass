@@ -14,10 +14,12 @@ async function isolate(page: Page, response = providerCasesV1.success, seedConse
 
 async function isolateAccount(page: Page) {
   const now = new Date().toISOString();
+  let sessions = [{ token: "session-current", createdAt: now, updatedAt: now, expiresAt: now }, { token: "session-other", createdAt: now, updatedAt: now, expiresAt: now }];
   await page.route("**/api/account/security", (route) => route.fulfill({ json: { account: { name: "Путешественник", email: "tr****@example.test", emailVerified: true, createdAt: now }, hasPassword: true, googleConfigured: true, passkeyEnabled: true, twoFactorAvailable: true, twoFactorEnabled: false } }));
   await page.route("**/api/profile", (route) => route.fulfill({ json: { preferences: { transport: "any", maxTravelMinutes: 180, maxDistanceKm: 150, activities: ["nature"], minimumTemperature: 14, maximumRainProbability: 35, maximumWindSpeed: 35 } } }));
   await page.route("**/api/auth/get-session", (route) => route.fulfill({ json: { session: { token: "session-current", createdAt: now, updatedAt: now, expiresAt: now }, user: { name: "Путешественник", email: "traveler@example.test" } } }));
-  await page.route("**/api/auth/list-sessions", (route) => route.fulfill({ json: [{ token: "session-current", createdAt: now, updatedAt: now, expiresAt: now }] }));
+  await page.route("**/api/auth/list-sessions", (route) => route.fulfill({ json: sessions }));
+  await page.route("**/api/auth/revoke-other-sessions", (route) => { sessions = sessions.filter((session) => session.token === "session-current"); return route.fulfill({ json: { status: true } }); });
   await page.route("**/api/auth/list-accounts", (route) => route.fulfill({ json: [{ id: "credential-record", providerId: "credential", accountId: "hidden-owner", userId: "hidden-user", createdAt: now, updatedAt: now }, { id: "google-record", providerId: "google", accountId: "hidden-google-subject", userId: "hidden-user", createdAt: now, updatedAt: now }] }));
   await page.route("**/api/auth/passkey/list-user-passkeys", (route) => route.fulfill({ json: [{ id: "passkey-record", name: "Телефон", createdAt: now }] }));
 }
@@ -119,6 +121,15 @@ test("account recovery and deletion screens remain usable on mobile", async ({ p
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => document.documentElement.clientWidth));
 });
 
+test("password sign-in requiring 2FA reaches the challenge", async ({ page }) => {
+  await page.route("**/api/auth/sign-in/email", (route) => route.fulfill({ json: { twoFactorRedirect: true } }));
+  await page.goto("/auth?next=%2Fsaved");
+  await page.getByLabel("Электронная почта").fill("traveler@example.com");
+  await page.getByLabel("Пароль").fill("long-test-password");
+  await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await expect(page).toHaveURL(/\/auth\/2fa\?next=%2Fsaved/);
+});
+
 test("account center shows safe login methods without provider identifiers", async ({ page }) => {
   await isolateAccount(page);
   await page.goto("/profile#methods");
@@ -129,6 +140,9 @@ test("account center shows safe login methods without provider identifiers", asy
   await expect(page.locator("body")).not.toContainText("hidden-google-subject");
   await expect(page.getByRole("button", { name: "Добавить ключ доступа" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Настроить 2FA" })).toBeVisible();
+  await page.getByRole("button", { name: "Выйти на остальных устройствах" }).click();
+  await expect(page.locator("#security").getByRole("status")).toContainText("Остальные сеансы завершены");
+  await expect(page.getByText(/Другая сессия/)).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => document.documentElement.clientWidth));
 });
 

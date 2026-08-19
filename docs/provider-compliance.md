@@ -8,4 +8,6 @@
 - OSRM: engine BSD; public demo не production SLA/contract. Для beta выбрать self-hosted/contracted endpoint и отдельно проверить tiles/data attribution. https://project-osrm.org/.
 - OpenTripMap: API key, тариф/quota и storage terms должны быть подтверждены в выбранном account до включения; при отсутствии ключа продукт честно показывает fallback. https://opentripmap.io/.
 - Google OAuth: identity data governed by Google privacy/terms; только базовые OpenID email/profile scopes, отдельные OAuth clients per environment. https://policies.google.com/privacy.
+- Resend/email provider: отдельные staging/production keys и sending domains; до go-live приложить dated SPF, DKIM, DMARC и test-delivery evidence. Provider response body и recipient email не попадают в telemetry.
+- Better Auth/WebAuthn/TOTP: production RP ID/origin и canonical Google callback проверяются environment audit; secrets/recovery codes остаются только в auth storage и исключены из export/log/metrics.
 - Grafana/hosting/PostgreSQL/Redis providers: DPA, subprocessor list, region, retention and breach channel не выбраны и являются go-live blocker.

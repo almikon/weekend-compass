@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { trackClientEvent } from "@/lib/client-analytics";
+import { trackAccountFunnel } from "@/lib/account-funnel";
 
 export function FavoriteButton({ searchId, destinationId }: { searchId: string; destinationId: string }) {
   const [saved, setSaved] = useState(false);
@@ -33,6 +34,7 @@ export function FavoriteButton({ searchId, destinationId }: { searchId: string; 
       setSaved(next);
       setStatus("ready");
       trackClientEvent({ eventName: next ? "favorite_saved" : "favorite_removed", searchId, destinationId });
+      if (next) trackAccountFunnel("first_favorite", true);
     } catch { setStatus("error"); }
   }
 

@@ -26,7 +26,7 @@ vi.mock("@/lib/storage", () => ({
     getPreferences: vi.fn(async () => state.preferences),
     savePreferences: vi.fn(async (ownerId: string, preferences: unknown) => { state.savedOwner = ownerId; return preferences; }),
     deleteAccount: vi.fn(async (ownerId: string) => { state.deletedOwner = ownerId; return true; }),
-    exportData: vi.fn(async (ownerId: string) => ({ schemaVersion: 1, ownerId })),
+    exportData: vi.fn(async (ownerId: string) => ({ schemaVersion: 2, ownerId })),
   } }),
 }));
 
@@ -74,6 +74,6 @@ describe("profile API authorization", () => {
     const response = await EXPORT(new Request("http://localhost/api/profile/export"));
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(await response.json()).toMatchObject({ ownerId: "user-a" });
+    expect(await response.json()).toMatchObject({ schemaVersion: 2, ownerId: "user-a" });
   });
 });

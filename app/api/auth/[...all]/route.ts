@@ -5,12 +5,33 @@ import { enforceIdentifierRateLimit, enforceRateLimit } from "@/lib/security/rat
 import { getOptionalSession } from "@/lib/auth";
 import { requireFreshSession } from "@/lib/auth-guard";
 import { queueAuthEmail } from "@/lib/email";
+import { classifyAuthPath, recordAuthRequest } from "@/lib/auth-observability";
 
 function unavailable() {
   return Response.json({ error: "Авторизация пока не настроена" }, { status: 503 });
 }
 
 const handlers = isAuthConfigured() ? toNextJsHandler(getAuth()) : null;
+
+function authOutcome(response: Response) {
+  if (response.status === 429) return "rate_limited" as const;
+  if (response.status === 423) return "locked" as const;
+  if (response.status === 503) return "unavailable" as const;
+  return response.ok ? "success" as const : "failure" as const;
+}
+
+async function measured(request: Request, operation: () => Promise<Response>): Promise<Response> {
+  const started = performance.now();
+  const category = classifyAuthPath(new URL(request.url).pathname);
+  try {
+    const response = await operation();
+    recordAuthRequest(category.operation, category.method, authOutcome(response), performance.now() - started);
+    return response;
+  } catch (error) {
+    recordAuthRequest(category.operation, category.method, "failure", performance.now() - started);
+    throw error;
+  }
+}
 
 function authPolicy(request: Request) {
   const path = new URL(request.url).pathname;
@@ -23,13 +44,15 @@ function authPolicy(request: Request) {
 }
 
 export async function GET(request: Request) {
-  const limited = await enforceRateLimit(request, authPolicy(request));
-  if (limited) return limited;
-  return handlers ? handlers.GET(request) : unavailable();
+  return measured(request, async () => {
+    const limited = await enforceRateLimit(request, authPolicy(request));
+    if (limited) return limited;
+    return handlers ? handlers.GET(request) : unavailable();
+  });
 }
 
 export async function POST(request: Request) {
-  try {
+  return measured(request, async () => { try {
     const bounded = await cloneRequestWithBodyLimit(request, 32 * 1024);
     const policy = authPolicy(bounded);
     const limited = await enforceRateLimit(bounded, policy);
@@ -62,5 +85,5 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof RequestBodyError) return Response.json({ error: error.message }, { status: error.status });
     throw error;
-  }
+  } });
 }

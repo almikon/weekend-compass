@@ -35,6 +35,8 @@ Account center показывает безопасную metadata активны
 
 Passkeys и TOTP подключены официальными plugins и описаны в `docs/passkeys-2fa.md`. Схема `auth_passkeys`/`auth_two_factors` и `users.two_factor_enabled` создаётся миграцией 0003. Секреты TOTP, public-key credentials и recovery codes не возвращаются account summary и не входят в экспорт.
 
+Экспорт schema v2 требует fresh session и `no-store`: account name/email/created/verified, provider names, безопасные session timestamps, preferences/favorites/searches и security flags. Provider ids/tokens, password hash, session token/IP/User-Agent, passkey credential и TOTP/recovery secrets исключены contract test.
+
 То же правило применяется к `/api/favorites` и `/api/history`: favorite snapshot
 создаётся только из результата собственного поиска, а чтение, удаление, очистка
 и repeat всегда содержат owner predicate. Для чужого ID возвращается тот же

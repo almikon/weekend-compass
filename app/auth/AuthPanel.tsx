@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { authClient } from "@/lib/auth-client";
+import { trackAccountFunnel } from "@/lib/account-funnel";
 
 type Mode = "signin" | "signup";
 
@@ -37,6 +38,7 @@ export function AuthPanel({ authConfigured, googleConfigured, passkeyEnabled, in
       ? { email, password, name: String(form.get("name") ?? "").trim(), callbackURL: verificationResult }
       : { email, password, rememberMe: form.get("rememberMe") === "on", callbackURL: next };
     try {
+      if (mode === "signup") trackAccountFunnel("signup_started");
       sessionStorage.setItem("weekend-compass.auth-next", next);
       const response = await fetch(`/api/auth/${mode === "signup" ? "sign-up" : "sign-in"}/email`, {
         method: "POST",
@@ -54,10 +56,16 @@ export function AuthPanel({ authConfigured, googleConfigured, passkeyEnabled, in
         requestAnimationFrame(() => errorRef.current?.focus());
         return;
       }
+      const body = await response.json().catch(() => null) as { twoFactorRedirect?: boolean } | null;
+      if (body?.twoFactorRedirect) {
+        window.location.assign(`/auth/2fa?next=${encodeURIComponent(next)}`);
+        return;
+      }
       if (mode === "signup") {
+        trackAccountFunnel("signup_completed", true);
         sessionStorage.setItem("weekend-compass.pending-email", email);
         window.location.assign(`/auth/check-email?next=${encodeURIComponent(next)}`);
-      } else window.location.assign(next);
+      } else { trackAccountFunnel("first_login", true); window.location.assign(next); }
     } catch {
       setError("Не удалось связаться с сервером. Попробуйте ещё раз.");
       requestAnimationFrame(() => errorRef.current?.focus());
@@ -92,7 +100,7 @@ export function AuthPanel({ authConfigured, googleConfigured, passkeyEnabled, in
 
   async function signInWithPasskey() {
     setBusy("passkey"); setError(""); sessionStorage.setItem("weekend-compass.auth-next", next);
-    try { await authClient.signInPasskey(); window.location.assign(next); }
+    try { await authClient.signInPasskey(); trackAccountFunnel("first_login", true); window.location.assign(next); }
     catch { setError("Ключ доступа не сработал. Используйте Google или почту."); requestAnimationFrame(() => errorRef.current?.focus()); }
     finally { setBusy(""); }
   }

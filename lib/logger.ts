@@ -3,7 +3,7 @@ import { traceCorrelation } from "./observability";
 
 type LogLevel = "info" | "warn" | "error";
 
-const SENSITIVE_KEY = /(api[-_]?key|authorization|cookie|password|secret|token|recovery|backup.?code|totp|one.?time.?code)/i;
+const SENSITIVE_KEY = /(api[-_]?key|authorization|cookie|password|secret|token|email|oauth.?subject|account.?id|session.?id|ip.?address|recovery|backup.?code|totp|one.?time.?code)/i;
 const SENSITIVE_QUERY_PARAM = /^(apikey|api_key|key|token|access_token)$/i;
 
 function redactUrl(value: string): string {

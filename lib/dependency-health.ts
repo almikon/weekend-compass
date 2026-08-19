@@ -1,5 +1,6 @@
 import { pingSharedCache } from "./cache/redis-cache";
 import { getPool } from "./storage/client";
+import { getPassiveEmailHealth } from "./auth-observability";
 
 export type DependencyStatus = "ready" | "optional" | "required" | "unavailable";
 
@@ -7,6 +8,9 @@ export interface ReadinessResult {
   ready: boolean;
   database: DependencyStatus;
   redis: DependencyStatus;
+  auth: DependencyStatus;
+  email: ReturnType<typeof getPassiveEmailHealth>;
+  google: { configured: boolean; callback: "valid" | "invalid" | "not-configured" };
 }
 
 interface ReadinessOptions {
@@ -50,5 +54,16 @@ export async function checkReadiness(options: ReadinessOptions = {}): Promise<Re
 
   const database: DependencyStatus = databaseConfigured ? (databaseReady ? "ready" : "unavailable") : production ? "required" : "optional";
   const redis: DependencyStatus = redisConfigured ? (redisReady ? "ready" : "unavailable") : production ? "required" : "optional";
-  return { ready: database !== "required" && database !== "unavailable" && redis !== "required" && redis !== "unavailable", database, redis };
+  const authConfigured = Boolean(process.env.BETTER_AUTH_SECRET && process.env.DATABASE_URL);
+  const auth: DependencyStatus = authConfigured ? "ready" : production ? "required" : "optional";
+  const googleConfigured = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+  let callback: "valid" | "invalid" | "not-configured" = googleConfigured ? "invalid" : "not-configured";
+  if (googleConfigured) {
+    try { callback = new URL("/api/auth/callback/google", process.env.BETTER_AUTH_URL).origin === new URL(process.env.BETTER_AUTH_URL!).origin ? "valid" : "invalid"; }
+    catch { callback = "invalid"; }
+  }
+  return {
+    ready: database !== "required" && database !== "unavailable" && redis !== "required" && redis !== "unavailable" && auth !== "required",
+    database, redis, auth, email: getPassiveEmailHealth(), google: { configured: googleConfigured, callback },
+  };
 }

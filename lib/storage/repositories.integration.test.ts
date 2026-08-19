@@ -130,6 +130,9 @@ integration("PostgreSQL repositories", () => {
     ]);
     const prefs = { transport: "car" as const, maxTravelMinutes: 120, maxDistanceKm: 180, activities: ["nature" as const], minimumTemperature: 10, maximumRainProbability: 40, maximumWindSpeed: 30 };
     await profileRepository.savePreferences("owner-a", prefs);
+    await db.insert(authAccounts).values({ id: "export-account", accountId: "provider-subject-do-not-export", providerId: "google", userId: "owner-a", accessToken: "access-do-not-export" });
+    await db.insert(authSessions).values({ id: "export-session", token: "session-do-not-export", userId: "owner-a", ipAddress: "203.0.113.10", userAgent: "private-agent", expiresAt: new Date(Date.now() + 60_000) });
+    await db.insert(authPasskeys).values({ id: "export-passkey", name: "Private key name", publicKey: "public-do-not-export", userId: "owner-a", credentialID: "credential-do-not-export", counter: 0, deviceType: "singleDevice", backedUp: false });
     const inputA = request();
     const inputB = request();
     await searchRepository.saveCompletedSearch(inputA, response(inputA.searchId), "owner-a");
@@ -139,7 +142,9 @@ integration("PostgreSQL repositories", () => {
     const exported = await profileRepository.exportData("owner-a");
     expect(exported?.preferences).toEqual(prefs);
     expect(exported?.searches).toHaveLength(1);
-    expect(JSON.stringify(exported)).not.toContain(inputB.searchId);
+    expect(exported).toMatchObject({ schemaVersion: 2, loginProviders: ["google"], security: { passkeyCount: 1, twoFactorEnabled: false } });
+    expect(exported?.sessions).toHaveLength(1);
+    expect(JSON.stringify(exported)).not.toMatch(new RegExp(`${inputB.searchId}|provider-subject|access-do-not-export|session-do-not-export|203\\.0\\.113|private-agent|public-do-not-export|credential-do-not-export|Private key name`));
   });
 
   it("deletes identity, preferences and sessions while anonymizing retained searches", async () => {
@@ -151,9 +156,14 @@ integration("PostgreSQL repositories", () => {
     await db.insert(userPreferences).values({ userId: "delete-me" });
     const input = request();
     await searchRepository.saveCompletedSearch(input, response(input.searchId), "delete-me");
+    await savedTripsRepository.addFavorite("delete-me", input.searchId, "city-1");
     expect(await profileRepository.deleteAccount("delete-me")).toBe(true);
     expect(await profileRepository.deleteAccount("delete-me")).toBe(false);
     expect(await db.select().from(authSessions).where(eq(authSessions.userId, "delete-me"))).toHaveLength(0);
+    expect(await db.select().from(authAccounts).where(eq(authAccounts.userId, "delete-me"))).toHaveLength(0);
+    expect(await db.select().from(userPreferences).where(eq(userPreferences.userId, "delete-me"))).toHaveLength(0);
+    expect(await db.select().from(favoriteDestinations).where(eq(favoriteDestinations.userId, "delete-me"))).toHaveLength(0);
+    expect(await db.select().from(users).where(eq(users.id, "delete-me"))).toHaveLength(0);
     expect(await db.select().from(authPasskeys).where(eq(authPasskeys.userId, "delete-me"))).toHaveLength(0);
     expect(await db.select().from(authTwoFactors).where(eq(authTwoFactors.userId, "delete-me"))).toHaveLength(0);
     expect((await db.select().from(searches).where(eq(searches.searchId, input.searchId)))[0]).toMatchObject({

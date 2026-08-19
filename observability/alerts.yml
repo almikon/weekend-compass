@@ -9,3 +9,9 @@ alerts:
   - { name: RedisUnavailable, severity: ticket, window: 10m, threshold: '> 10% operations', runbook: docs/runbooks/redis.md }
   - { name: RateLimitRejectsHigh, severity: ticket, window: 15m, threshold: '> 20% with >= 100 requests', runbook: docs/runbooks/rate-limits.md }
   - { name: TelemetryMissing, severity: ticket, window: 15m, threshold: 'no telemetry while uptime probe has traffic', runbook: docs/runbooks/telemetry.md }
+  - { name: AuthEmailProviderErrors, severity: page, window: 5m, threshold: '> 10% with >= 10 attempts', runbook: docs/runbooks/auth.md }
+  - { name: GoogleCallbackFailures, severity: ticket, window: 10m, threshold: '> baseline + 20% with >= 10 callbacks', runbook: docs/runbooks/auth.md }
+  - { name: AuthRequestSpike, severity: ticket, window: 5m, threshold: '> 3x seven-day baseline', runbook: docs/runbooks/rate-limits.md }
+  - { name: AuthLockoutSpike, severity: page, window: 5m, threshold: '> 10 lockouts', runbook: docs/runbooks/auth.md }
+  - { name: AccountDeletionFailure, severity: page, window: 5m, threshold: '>= 1 failure', runbook: docs/runbooks/auth.md }
+  - { name: AuthConfigurationInvalid, severity: page, window: 2m, threshold: 'readiness auth=required after deploy', runbook: docs/runbooks/bad-deployment.md }

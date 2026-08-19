@@ -37,9 +37,12 @@ export interface SavedTripsRepository {
 }
 
 export interface UserDataExport {
-  schemaVersion: 1;
+  schemaVersion: 2;
   exportedAt: string;
-  account: { email: string; createdAt: string };
+  account: { email: string; name: string; emailVerified: boolean; createdAt: string };
+  loginProviders: string[];
+  sessions: Array<{ createdAt: string; updatedAt: string; expiresAt: string }>;
+  security: { passkeyCount: number; twoFactorEnabled: boolean };
   preferences: ProfilePreferences | null;
   searches: Array<Record<string, unknown>>;
   favorites: Array<Record<string, unknown>>;

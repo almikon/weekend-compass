@@ -8,6 +8,9 @@
 | verification/reset records, auth-email delivery metadata | account security | PostgreSQL, Resend | token TTL 1 час; provider metadata по договору, без полного email в application logs |
 | active session timestamps, fresh-auth proof | account security | PostgreSQL, HttpOnly cookie | session expiry; fresh proof 10 минут; IP/User-Agent не собираются |
 | passkey public credential/AAGUID, encrypted TOTP secret/recovery codes | opt-in account security | PostgreSQL, local authenticator app/device | до удаления credential или аккаунта; secrets/codes не экспортируются и не логируются |
+| агрегированные auth/email/funnel counters | reliability и consented product measurement | OTLP metrics backend | technical retention по monitoring policy; funnel только при consent, без account/session/email/IP labels |
+
+Account export v2 перечисляет provider names и безопасные session timestamps, но не provider subjects/tokens, password hash, session token/IP/User-Agent, passkey fields, TOTP secret или recovery codes. Удаление каскадно удаляет identity/auth/preferences/favorites; retained searches теряют user id и request snapshot. Backups стареют по расписанию managed storage и не используются для восстановления удалённого аккаунта вне disaster recovery.
 | history/favorites/feedback | user content / requested feature | PostgreSQL | до 90 дней или удаления |
 | search/anonymous/event IDs | pseudonymous analytics / consent | PostgreSQL | до 90 дней |
 | request/trace IDs, logs | diagnostics/security | OTLP/backend | proposed 30 days; no coordinates/payload |

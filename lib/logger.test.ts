@@ -33,6 +33,6 @@ describe("safe structured logging", () => {
   });
 
   it("redacts recovery codes and TOTP secrets", () => {
-    expect(sanitizeLogValue({ recoveryCodes: ["must-not-leak"], totpSecret: "seed" })).toEqual({ recoveryCodes: "[REDACTED]", totpSecret: "[REDACTED]" });
+    expect(sanitizeLogValue({ recoveryCodes: ["must-not-leak"], totpSecret: "seed", email: "person@example.test", accountId: "subject", ipAddress: "203.0.113.1" })).toEqual({ recoveryCodes: "[REDACTED]", totpSecret: "[REDACTED]", email: "[REDACTED]", accountId: "[REDACTED]", ipAddress: "[REDACTED]" });
   });
 });

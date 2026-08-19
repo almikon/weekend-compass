@@ -16,7 +16,7 @@ import type {
   HistoryItem,
 } from "./contracts";
 import type { AppDatabase } from "./client";
-import { analyticsEvents, favoriteDestinations, recommendationFeedback, searchActions, searchResults, searches, userPreferences, users } from "./schema";
+import { analyticsEvents, authAccounts, authPasskeys, authSessions, favoriteDestinations, recommendationFeedback, searchActions, searchResults, searches, userPreferences, users } from "./schema";
 import type { ProfilePreferences } from "../profile";
 import { createSearchRequestSchema } from "../search-schema";
 
@@ -235,8 +235,13 @@ export class DrizzleProfileRepository implements ProfileRepository {
   }
 
   async exportData(ownerId: string): Promise<UserDataExport | null> {
-    const [account] = await this.db.select({ email: users.email, createdAt: users.createdAt }).from(users).where(eq(users.id, ownerId)).limit(1);
+    const [account] = await this.db.select({ email: users.email, name: users.name, emailVerified: users.emailVerified, twoFactorEnabled: users.twoFactorEnabled, createdAt: users.createdAt }).from(users).where(eq(users.id, ownerId)).limit(1);
     if (!account) return null;
+    const [providerRows, sessionRows, passkeyRows] = await Promise.all([
+      this.db.select({ provider: authAccounts.providerId }).from(authAccounts).where(eq(authAccounts.userId, ownerId)),
+      this.db.select({ createdAt: authSessions.createdAt, updatedAt: authSessions.updatedAt, expiresAt: authSessions.expiresAt }).from(authSessions).where(eq(authSessions.userId, ownerId)).orderBy(desc(authSessions.createdAt)),
+      this.db.select({ count: count() }).from(authPasskeys).where(eq(authPasskeys.userId, ownerId)),
+    ]);
     const preferences = await this.getPreferences(ownerId);
     const ownedSearches = await this.db.select({
       searchId: searches.searchId, status: searches.status, activity: searches.activity,
@@ -256,9 +261,12 @@ export class DrizzleProfileRepository implements ProfileRepository {
       createdAt: favoriteDestinations.createdAt,
     }).from(favoriteDestinations).where(eq(favoriteDestinations.userId, ownerId)).orderBy(desc(favoriteDestinations.createdAt));
     return {
-      schemaVersion: 1,
+      schemaVersion: 2,
       exportedAt: new Date().toISOString(),
-      account: { ...account, createdAt: account.createdAt.toISOString() },
+      account: { email: account.email, name: account.name, emailVerified: account.emailVerified, createdAt: account.createdAt.toISOString() },
+      loginProviders: [...new Set(providerRows.map((row) => row.provider))].sort(),
+      sessions: sessionRows.map((session) => ({ createdAt: session.createdAt.toISOString(), updatedAt: session.updatedAt.toISOString(), expiresAt: session.expiresAt.toISOString() })),
+      security: { passkeyCount: passkeyRows[0]?.count ?? 0, twoFactorEnabled: account.twoFactorEnabled === true },
       preferences,
       favorites: favorites.map((favorite) => ({ ...favorite, sourceGeneratedAt: favorite.sourceGeneratedAt.toISOString(), createdAt: favorite.createdAt.toISOString() })),
       searches: ownedSearches.map((search) => ({

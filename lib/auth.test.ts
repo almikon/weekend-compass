@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isAuthConfigured, isGoogleAuthConfigured } from "./auth";
+import { getPasskeyConfiguration, isAuthConfigured, isGoogleAuthConfigured } from "./auth";
 
 describe("auth configuration boundaries", () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -19,5 +19,11 @@ describe("auth configuration boundaries", () => {
     expect(isGoogleAuthConfigured()).toBe(false);
     vi.stubEnv("GOOGLE_CLIENT_SECRET", "client-secret");
     expect(isGoogleAuthConfigured()).toBe(true);
+  });
+
+  it("validates passkey RP ID and production origin", () => {
+    expect(getPasskeyConfiguration({ AUTH_PASSKEY_ORIGIN: "https://login.example.test", AUTH_PASSKEY_RP_ID: "example.test" } as unknown as NodeJS.ProcessEnv)).toEqual({ origin: "https://login.example.test", rpID: "example.test" });
+    expect(() => getPasskeyConfiguration({ APP_ENV: "production", AUTH_PASSKEY_ENABLED: "true" } as unknown as NodeJS.ProcessEnv)).toThrow(/AUTH_PASSKEY_ORIGIN/);
+    expect(() => getPasskeyConfiguration({ AUTH_PASSKEY_ORIGIN: "https://evil.test", AUTH_PASSKEY_RP_ID: "example.test" } as unknown as NodeJS.ProcessEnv)).toThrow(/must match/);
   });
 });

@@ -19,5 +19,8 @@ export async function GET(request: Request) {
     account: { name: auth.session.user.name, email: maskEmail(auth.session.user.email), emailVerified: auth.session.user.emailVerified, createdAt: auth.session.user.createdAt },
     hasPassword: accounts.some((account) => account.providerId === "credential"),
     googleConfigured: isGoogleAuthConfigured(),
+    passkeyEnabled: process.env.AUTH_PASSKEY_ENABLED === "true",
+    twoFactorAvailable: process.env.AUTH_2FA_ENABLED === "true",
+    twoFactorEnabled: Boolean(auth.session.user.twoFactorEnabled),
   }, { headers: { "Cache-Control": "private, no-store" } });
 }

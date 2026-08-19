@@ -31,4 +31,8 @@ describe("safe structured logging", () => {
       apiKey: "[REDACTED]",
     });
   });
+
+  it("redacts recovery codes and TOTP secrets", () => {
+    expect(sanitizeLogValue({ recoveryCodes: ["must-not-leak"], totpSecret: "seed" })).toEqual({ recoveryCodes: "[REDACTED]", totpSecret: "[REDACTED]" });
+  });
 });

@@ -33,6 +33,8 @@ Account center показывает безопасную metadata активны
 
 Смена email отправляет verification на новый адрес; до подтверждения основным остаётся старый. Конфликт адреса получает нейтральный success contract Better Auth. Установка первого пароля Google-only аккаунту выполняется только server-only API с owner из сессии.
 
+Passkeys и TOTP подключены официальными plugins и описаны в `docs/passkeys-2fa.md`. Схема `auth_passkeys`/`auth_two_factors` и `users.two_factor_enabled` создаётся миграцией 0003. Секреты TOTP, public-key credentials и recovery codes не возвращаются account summary и не входят в экспорт.
+
 То же правило применяется к `/api/favorites` и `/api/history`: favorite snapshot
 создаётся только из результата собственного поиска, а чтение, удаление, очистка
 и repeat всегда содержат owner predicate. Для чужого ID возвращается тот же

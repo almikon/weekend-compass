@@ -6,7 +6,7 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AnalyticsEvent } from "../analytics-events";
 import type { Destination, SearchRequest, SearchResponse } from "../types";
-import { analyticsEvents, authAccounts, authSessions, favoriteDestinations, recommendationFeedback, searchActions, searchResults, searches, userPreferences, users } from "./schema";
+import { analyticsEvents, authAccounts, authPasskeys, authSessions, authTwoFactors, favoriteDestinations, recommendationFeedback, searchActions, searchResults, searches, userPreferences, users } from "./schema";
 import * as schema from "./schema";
 import { DrizzleAnalyticsEventRepository, DrizzleProfileRepository, DrizzleRetentionRepository, DrizzleSavedTripsRepository, DrizzleSearchRepository } from "./repositories";
 
@@ -146,12 +146,16 @@ integration("PostgreSQL repositories", () => {
     await db.insert(users).values({ id: "delete-me", name: "D", email: "delete@example.test" });
     await db.insert(authAccounts).values({ id: "account-delete", accountId: "42", providerId: "google", userId: "delete-me" });
     await db.insert(authSessions).values({ id: "session-delete", token: "token-delete", userId: "delete-me", expiresAt: new Date(Date.now() + 60_000) });
+    await db.insert(authPasskeys).values({ id: "passkey-delete", name: "Test", publicKey: "public-key", userId: "delete-me", credentialID: "credential-delete", counter: 0, deviceType: "singleDevice", backedUp: false });
+    await db.insert(authTwoFactors).values({ id: "two-factor-delete", secret: "encrypted-secret", backupCodes: "encrypted-codes", userId: "delete-me" });
     await db.insert(userPreferences).values({ userId: "delete-me" });
     const input = request();
     await searchRepository.saveCompletedSearch(input, response(input.searchId), "delete-me");
     expect(await profileRepository.deleteAccount("delete-me")).toBe(true);
     expect(await profileRepository.deleteAccount("delete-me")).toBe(false);
     expect(await db.select().from(authSessions).where(eq(authSessions.userId, "delete-me"))).toHaveLength(0);
+    expect(await db.select().from(authPasskeys).where(eq(authPasskeys.userId, "delete-me"))).toHaveLength(0);
+    expect(await db.select().from(authTwoFactors).where(eq(authTwoFactors.userId, "delete-me"))).toHaveLength(0);
     expect((await db.select().from(searches).where(eq(searches.searchId, input.searchId)))[0]).toMatchObject({
       userId: null,
       requestSchemaVersion: null,

@@ -1,5 +1,11 @@
 # Security checklist
 
+- [ ] Production passkey RP ID/origin совпадают с verified domain; preview использует отдельный RP ID.
+- [ ] Миграция 0003 применена, backup/restore drill пройден до включения passkey/2FA.
+- [ ] Recovery codes отсутствуют в logs, telemetry, email и export contract tests.
+- [ ] Virtual authenticator и реальный staging passkey smoke пройдены.
+- [ ] TOTP lockout и одноразовый recovery code проверены на общей БД/Redis rate limit.
+
 - [x] Публичные cost-sensitive endpoints имеют отдельные rate-limit policy.
 - [x] Redis fixed-window update атомарен; concurrent unit test проходит.
 - [x] Redis unavailable приводит к явно более строгому local fallback.

@@ -45,15 +45,19 @@ export async function POST(request: Request) {
     const path = new URL(bounded.url).pathname;
     const changePassword = path.endsWith("/change-password");
     const criticalMethodChange = path.endsWith("/link-social") || path.endsWith("/unlink-account") || path.endsWith("/change-email");
+    const advancedSecurityChange = path.endsWith("/passkey/generate-register-options") || path.endsWith("/passkey/verify-registration") || path.endsWith("/passkey/update-passkey") || path.endsWith("/passkey/delete-passkey") || path.endsWith("/two-factor/enable") || path.endsWith("/two-factor/disable") || path.endsWith("/two-factor/generate-backup-codes");
+    if (path.endsWith("/passkey/generate-register-options") && process.env.AUTH_PASSKEY_ENABLED !== "true") return Response.json({ error: "Passkey registration is disabled", code: "FEATURE_DISABLED" }, { status: 404 });
+    if (path.endsWith("/two-factor/enable") && process.env.AUTH_2FA_ENABLED !== "true") return Response.json({ error: "Two-factor setup is disabled", code: "FEATURE_DISABLED" }, { status: 404 });
     const sessionChange = path.endsWith("/revoke-session") || path.endsWith("/revoke-other-sessions");
-    if (changePassword || criticalMethodChange) {
+    if (changePassword || criticalMethodChange || advancedSecurityChange) {
       const fresh = await requireFreshSession(bounded);
       if (!fresh.ok) return fresh.response;
     }
-    const session = changePassword || sessionChange ? await getOptionalSession(bounded) : null;
+    const session = changePassword || sessionChange || advancedSecurityChange ? await getOptionalSession(bounded) : null;
     const response = await handlers.POST(bounded);
     if (changePassword && response.ok && session) queueAuthEmail({ template: "security-notification", to: session.user.email, title: "Пароль изменён — Weekend Compass", message: "Пароль вашего аккаунта был изменён. Если это были не вы, восстановите доступ и завершите все сеансы." });
     if (sessionChange && response.ok && session) queueAuthEmail({ template: "security-notification", to: session.user.email, title: "Сеанс завершён — Weekend Compass", message: "Один или несколько сеансов вашего аккаунта были завершены. Если это были не вы, измените пароль." });
+    if (advancedSecurityChange && response.ok && session) queueAuthEmail({ template: "security-notification", to: session.user.email, title: "Настройки усиленной защиты изменены — Weekend Compass", message: "Ключ доступа или двухфакторная защита аккаунта были изменены. Если это были не вы, проверьте способы входа и сеансы." });
     return response;
   } catch (error) {
     if (error instanceof RequestBodyError) return Response.json({ error: error.message }, { status: error.status });

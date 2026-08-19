@@ -1,8 +1,10 @@
 "use client";
 
 import { createAuthClient } from "better-auth/react";
+import { passkeyClient } from "@better-auth/passkey/client";
+import { twoFactorClient } from "better-auth/client/plugins";
 
-const client = createAuthClient();
+const client = createAuthClient({ plugins: [passkeyClient(), twoFactorClient({ twoFactorPage: "/auth/2fa" })] });
 
 export type AuthUiError = "REAUTH_REQUIRED" | "INVALID_PASSWORD" | "NETWORK" | "UNKNOWN";
 
@@ -43,6 +45,16 @@ export const authClient = {
     if (!response.ok) throw new Error(data?.code || (response.status === 401 ? "REAUTH_REQUIRED" : "UNKNOWN"));
     return data;
   },
+  signInPasskey: () => result(client.signIn.passkey()),
+  addPasskey: (name: string) => result(client.passkey.addPasskey({ name })),
+  listPasskeys: () => result(client.$fetch<Array<{ id: string; name?: string; createdAt: Date }>>("/passkey/list-user-passkeys", { method: "GET" })),
+  renamePasskey: (id: string, name: string) => result(client.$fetch<{ passkey: { id: string } }>("/passkey/update-passkey", { method: "POST", body: { id, name } })),
+  deletePasskey: (id: string) => result(client.$fetch<{ status: boolean }>("/passkey/delete-passkey", { method: "POST", body: { id } })),
+  enableTwoFactor: (password?: string) => result(client.twoFactor.enable(password ? { password } : {})),
+  verifyTotp: (code: string, trustDevice = false) => result(client.twoFactor.verifyTotp({ code, trustDevice })),
+  verifyBackupCode: (code: string, trustDevice = false) => result(client.twoFactor.verifyBackupCode({ code, trustDevice })),
+  disableTwoFactor: (password?: string) => result(client.twoFactor.disable(password ? { password } : {})),
+  generateBackupCodes: (password?: string) => result(client.twoFactor.generateBackupCodes(password ? { password } : {})),
 };
 
 export { mapError as mapAuthClientError };

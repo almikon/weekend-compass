@@ -14,11 +14,12 @@ async function isolate(page: Page, response = providerCasesV1.success, seedConse
 
 async function isolateAccount(page: Page) {
   const now = new Date().toISOString();
-  await page.route("**/api/account/security", (route) => route.fulfill({ json: { account: { name: "Путешественник", email: "tr****@example.test", emailVerified: true, createdAt: now }, hasPassword: true, googleConfigured: true } }));
+  await page.route("**/api/account/security", (route) => route.fulfill({ json: { account: { name: "Путешественник", email: "tr****@example.test", emailVerified: true, createdAt: now }, hasPassword: true, googleConfigured: true, passkeyEnabled: true, twoFactorAvailable: true, twoFactorEnabled: false } }));
   await page.route("**/api/profile", (route) => route.fulfill({ json: { preferences: { transport: "any", maxTravelMinutes: 180, maxDistanceKm: 150, activities: ["nature"], minimumTemperature: 14, maximumRainProbability: 35, maximumWindSpeed: 35 } } }));
   await page.route("**/api/auth/get-session", (route) => route.fulfill({ json: { session: { token: "session-current", createdAt: now, updatedAt: now, expiresAt: now }, user: { name: "Путешественник", email: "traveler@example.test" } } }));
   await page.route("**/api/auth/list-sessions", (route) => route.fulfill({ json: [{ token: "session-current", createdAt: now, updatedAt: now, expiresAt: now }] }));
   await page.route("**/api/auth/list-accounts", (route) => route.fulfill({ json: [{ id: "credential-record", providerId: "credential", accountId: "hidden-owner", userId: "hidden-user", createdAt: now, updatedAt: now }, { id: "google-record", providerId: "google", accountId: "hidden-google-subject", userId: "hidden-user", createdAt: now, updatedAt: now }] }));
+  await page.route("**/api/auth/passkey/list-user-passkeys", (route) => route.fulfill({ json: [{ id: "passkey-record", name: "Телефон", createdAt: now }] }));
 }
 
 test("successful search reaches a recommendation and route action", async ({ page }) => {
@@ -126,7 +127,18 @@ test("account center shows safe login methods without provider identifiers", asy
   await expect(page.getByText("Пароль", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Отключить" })).toHaveCount(2);
   await expect(page.locator("body")).not.toContainText("hidden-google-subject");
+  await expect(page.getByRole("button", { name: "Добавить ключ доступа" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Настроить 2FA" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => document.documentElement.clientWidth));
+});
+
+test("two-factor challenge accepts TOTP and keeps the safe destination", async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem("weekend-compass.auth-next", "/saved"));
+  await page.route("**/api/auth/two-factor/verify-totp", (route) => route.fulfill({ json: { status: true, token: "safe-session" } }));
+  await page.goto("/auth/2fa");
+  await page.getByLabel("Шестизначный код").fill("123456");
+  await page.getByRole("button", { name: "Проверить" }).click();
+  await expect(page).toHaveURL(/\/saved$/);
 });
 
 test("@a11y auth page has no serious or critical axe violations", async ({ page }) => {
@@ -140,6 +152,9 @@ test("@a11y account recovery screens have no serious or critical axe violations"
   let result = await new AxeBuilder({ page }).analyze();
   expect(result.violations.filter((item) => ["serious", "critical"].includes(item.impact ?? ""))).toEqual([]);
   await page.goto("/profile/delete");
+  result = await new AxeBuilder({ page }).analyze();
+  expect(result.violations.filter((item) => ["serious", "critical"].includes(item.impact ?? ""))).toEqual([]);
+  await page.goto("/auth/2fa");
   result = await new AxeBuilder({ page }).analyze();
   expect(result.violations.filter((item) => ["serious", "critical"].includes(item.impact ?? ""))).toEqual([]);
 });

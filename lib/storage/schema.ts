@@ -33,6 +33,7 @@ export const users = pgTable("users", {
   email: varchar("email", { length: 320 }).notNull(),
   emailVerified: boolean("email_verified").notNull().default(false),
   image: text("image"),
+  twoFactorEnabled: boolean("two_factor_enabled").default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [uniqueIndex("users_email_uq").on(table.email)]);
@@ -72,6 +73,30 @@ export const authVerifications = pgTable("auth_verifications", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index("auth_verifications_identifier_idx").on(table.identifier)]);
+
+export const authPasskeys = pgTable("auth_passkeys", {
+  id: varchar("id", { length: 128 }).primaryKey(),
+  name: varchar("name", { length: 200 }),
+  publicKey: text("public_key").notNull(),
+  userId: varchar("user_id", { length: 128 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  credentialID: text("credential_id").notNull(),
+  counter: integer("counter").notNull(),
+  deviceType: varchar("device_type", { length: 32 }).notNull(),
+  backedUp: boolean("backed_up").notNull(),
+  transports: text("transports"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  aaguid: varchar("aaguid", { length: 64 }),
+}, (table) => [index("auth_passkeys_user_idx").on(table.userId), uniqueIndex("auth_passkeys_credential_uq").on(table.credentialID)]);
+
+export const authTwoFactors = pgTable("auth_two_factors", {
+  id: varchar("id", { length: 128 }).primaryKey(),
+  secret: text("secret").notNull(),
+  backupCodes: text("backup_codes").notNull(),
+  userId: varchar("user_id", { length: 128 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  verified: boolean("verified").default(true),
+  failedVerificationCount: integer("failed_verification_count").default(0),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+}, (table) => [index("auth_two_factors_secret_idx").on(table.secret), uniqueIndex("auth_two_factors_user_uq").on(table.userId)]);
 
 export const userPreferences = pgTable("user_preferences", {
   userId: varchar("user_id", { length: 128 }).primaryKey().references(() => users.id, { onDelete: "cascade" }),

@@ -2,18 +2,20 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
+import { authClient } from "@/lib/auth-client";
 
 type Mode = "signin" | "signup";
 
-export function AuthPanel({ authConfigured, googleConfigured, initialMode, next, oauthError }: {
+export function AuthPanel({ authConfigured, googleConfigured, passkeyEnabled, initialMode, next, oauthError }: {
   authConfigured: boolean;
   googleConfigured: boolean;
+  passkeyEnabled: boolean;
   initialMode: Mode;
   next: string;
   oauthError: boolean;
 }) {
   const [mode, setMode] = useState<Mode>(initialMode);
-  const [busy, setBusy] = useState<"email" | "google" | "">("");
+  const [busy, setBusy] = useState<"email" | "google" | "passkey" | "">("");
   const [error, setError] = useState(oauthError ? "Не удалось войти через Google. Попробуйте ещё раз." : "");
   const [showPassword, setShowPassword] = useState(false);
   const errorRef = useRef<HTMLParagraphElement>(null);
@@ -35,6 +37,7 @@ export function AuthPanel({ authConfigured, googleConfigured, initialMode, next,
       ? { email, password, name: String(form.get("name") ?? "").trim(), callbackURL: verificationResult }
       : { email, password, rememberMe: form.get("rememberMe") === "on", callbackURL: next };
     try {
+      sessionStorage.setItem("weekend-compass.auth-next", next);
       const response = await fetch(`/api/auth/${mode === "signup" ? "sign-up" : "sign-in"}/email`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -67,6 +70,7 @@ export function AuthPanel({ authConfigured, googleConfigured, initialMode, next,
     setBusy("google");
     setError("");
     try {
+      sessionStorage.setItem("weekend-compass.auth-next", next);
       const errorCallbackURL = `/auth?error=oauth&next=${encodeURIComponent(next)}`;
       const response = await fetch("/api/auth/sign-in/social", {
         method: "POST",
@@ -86,6 +90,13 @@ export function AuthPanel({ authConfigured, googleConfigured, initialMode, next,
     }
   }
 
+  async function signInWithPasskey() {
+    setBusy("passkey"); setError(""); sessionStorage.setItem("weekend-compass.auth-next", next);
+    try { await authClient.signInPasskey(); window.location.assign(next); }
+    catch { setError("Ключ доступа не сработал. Используйте Google или почту."); requestAnimationFrame(() => errorRef.current?.focus()); }
+    finally { setBusy(""); }
+  }
+
   return <div className="auth-panel">
     <div className="auth-tabs" role="tablist" aria-label="Тип авторизации">
       <button type="button" role="tab" aria-selected={mode === "signin"} onClick={() => switchMode("signin")}>Вход</button>
@@ -93,6 +104,7 @@ export function AuthPanel({ authConfigured, googleConfigured, initialMode, next,
     </div>
     {!authConfigured ? <p className="auth-alert" role="alert">Авторизация не настроена. Гостевой поиск продолжает работать.</p> : <>
       {googleConfigured && <><button className="google-auth" type="button" disabled={Boolean(busy)} onClick={signInWithGoogle}><span aria-hidden="true">G</span>{busy === "google" ? "Переходим в Google…" : "Продолжить с Google"}</button><div className="auth-divider"><span>или</span></div></>}
+      {passkeyEnabled && mode === "signin" && <><button className="google-auth" type="button" disabled={Boolean(busy)} onClick={signInWithPasskey}>{busy === "passkey" ? "Проверяем ключ…" : "Войти с ключом доступа"}</button><div className="auth-divider"><span>или</span></div></>}
       <form className="auth-form" onSubmit={submitEmail} aria-busy={busy === "email"}>
         {mode === "signup" && <label>Имя<input name="name" type="text" autoComplete="name" minLength={2} maxLength={200} required/></label>}
         <label>Электронная почта<input name="email" type="email" autoComplete="email" maxLength={320} required/></label>

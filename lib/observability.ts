@@ -1,6 +1,6 @@
 import { SpanStatusCode, metrics, trace, type Attributes } from "@opentelemetry/api";
 
-const forbiddenKey = /(authorization|cookie|token|secret|password|api.?key|email|latitude|longitude|coordinates|payload|url)/i;
+const forbiddenKey = /(authorization|cookie|token|secret|password|api.?key|email|latitude|longitude|coordinates|payload|url|recovery|backup.?code|totp|one.?time.?code)/i;
 const allowedLabels = {
   outcome: new Set(["success", "empty", "error"]),
   provider: new Set(["overpass", "open-meteo", "osrm", "opentripmap", "postgres", "redis", "analytics"]),

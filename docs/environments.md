@@ -8,4 +8,6 @@
 | staging | отдельные PostgreSQL и Redis | отдельный dataset, OAuth app/domain/keys | каждый успешный push main |
 | production | production PostgreSQL и Redis | production dataset и OAuth app | ручной dispatch + approval |
 
-Для staging/production GitHub Environment хранит secrets `DATABASE_URL`, `REDIS_URL`, `BETTER_AUTH_SECRET`, `RATE_LIMIT_HMAC_SECRET`, `DEPLOY_TOKEN`, `DEPLOY_WEBHOOK_URL`; variables — `APP_URL`, `APP_USER_AGENT`, `DEPLOYMENT_REGION`, `ROUTING_API_BASE_URL`. Значения между средами не переиспользуются. Untrusted PR не выполняет deployment jobs и не получает environment secrets.
+Для staging/production GitHub Environment хранит secrets `DATABASE_URL`, `REDIS_URL`, `BETTER_AUTH_SECRET`, `RATE_LIMIT_HMAC_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `RESEND_API_KEY`, `DEPLOY_TOKEN`, `DEPLOY_WEBHOOK_URL`; variables — `APP_URL`, `APP_USER_AGENT`, `DEPLOYMENT_REGION`, `ROUTING_API_BASE_URL`, `AUTH_EMAIL_ENABLED`, `AUTH_EMAIL_FROM`, `AUTH_PASSKEY_ENABLED`, `AUTH_PASSKEY_RP_ID`, `AUTH_PASSKEY_ORIGIN`, `AUTH_2FA_ENABLED`. Значения между средами не переиспользуются. Untrusted PR не выполняет deployment jobs и не получает environment secrets.
+
+Deployment webhook получает immutable image tag. Те же runtime-переменные должны быть настроены в оркестраторе/контейнере сервера: GitHub job проверяет конфигурацию и выполняет миграции, но не встраивает secrets в image.

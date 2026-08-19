@@ -65,6 +65,16 @@ function createAuth() {
       accountLinking: {
         enabled: true,
         allowDifferentEmails: false,
+        disableImplicitLinking: true,
+        allowUnlinkingAll: false,
+        updateUserInfoOnLink: false,
+      },
+    },
+    user: {
+      changeEmail: {
+        enabled: true,
+        updateEmailWithoutVerification: false,
+        sendChangeEmailConfirmation: async ({ user, url }) => queueAuthEmail({ template: "verify-email", to: user.email, url, expiresInSeconds: email.verificationTtlSeconds }),
       },
     },
     session: {

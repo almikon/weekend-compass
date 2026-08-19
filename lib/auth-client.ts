@@ -30,6 +30,19 @@ export const authClient = {
   revokeSession: (token: string) => result(client.revokeSession({ token })),
   revokeOtherSessions: () => result(client.revokeOtherSessions()),
   signOut: () => result(client.signOut()),
+  listAccounts: async () => {
+    const accounts = await result(client.listAccounts());
+    return accounts.map((account) => ({ id: account.id, providerId: account.providerId, createdAt: account.createdAt }));
+  },
+  linkGoogle: () => result(client.linkSocial({ provider: "google", callbackURL: "/profile?linked=google#security", errorCallbackURL: "/profile?linkError=google#security", disableRedirect: true })),
+  changeEmail: (newEmail: string) => result(client.changeEmail({ newEmail, callbackURL: "/profile?emailChanged=1#security" })),
+  updateName: (name: string) => result(client.updateUser({ name })),
+  unlinkAccount: async (accountRecordId: string) => {
+    const response = await fetch("/api/account/methods/unlink", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accountRecordId }) });
+    const data = await response.json().catch(() => null) as { status?: boolean; code?: string } | null;
+    if (!response.ok) throw new Error(data?.code || (response.status === 401 ? "REAUTH_REQUIRED" : "UNKNOWN"));
+    return data;
+  },
 };
 
 export { mapError as mapAuthClientError };

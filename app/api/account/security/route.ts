@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth-guard";
+import { isGoogleAuthConfigured } from "@/lib/auth";
 import { getDatabase } from "@/lib/storage/client";
 import { authAccounts } from "@/lib/storage/schema";
 import { enforceRateLimit } from "@/lib/security/rate-limit";
@@ -17,5 +18,6 @@ export async function GET(request: Request) {
   return NextResponse.json({
     account: { name: auth.session.user.name, email: maskEmail(auth.session.user.email), emailVerified: auth.session.user.emailVerified, createdAt: auth.session.user.createdAt },
     hasPassword: accounts.some((account) => account.providerId === "credential"),
+    googleConfigured: isGoogleAuthConfigured(),
   }, { headers: { "Cache-Control": "private, no-store" } });
 }

@@ -44,8 +44,9 @@ export async function POST(request: Request) {
     if (!handlers) return unavailable();
     const path = new URL(bounded.url).pathname;
     const changePassword = path.endsWith("/change-password");
+    const criticalMethodChange = path.endsWith("/link-social") || path.endsWith("/unlink-account") || path.endsWith("/change-email");
     const sessionChange = path.endsWith("/revoke-session") || path.endsWith("/revoke-other-sessions");
-    if (changePassword) {
+    if (changePassword || criticalMethodChange) {
       const fresh = await requireFreshSession(bounded);
       if (!fresh.ok) return fresh.response;
     }

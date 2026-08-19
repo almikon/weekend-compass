@@ -12,6 +12,15 @@ async function isolate(page: Page, response = providerCasesV1.success, seedConse
   await page.route("**/api/favorites**", (route) => route.fulfill({ status: 401, json: { error: "Unauthorized" } }));
 }
 
+async function isolateAccount(page: Page) {
+  const now = new Date().toISOString();
+  await page.route("**/api/account/security", (route) => route.fulfill({ json: { account: { name: "Путешественник", email: "tr****@example.test", emailVerified: true, createdAt: now }, hasPassword: true, googleConfigured: true } }));
+  await page.route("**/api/profile", (route) => route.fulfill({ json: { preferences: { transport: "any", maxTravelMinutes: 180, maxDistanceKm: 150, activities: ["nature"], minimumTemperature: 14, maximumRainProbability: 35, maximumWindSpeed: 35 } } }));
+  await page.route("**/api/auth/get-session", (route) => route.fulfill({ json: { session: { token: "session-current", createdAt: now, updatedAt: now, expiresAt: now }, user: { name: "Путешественник", email: "traveler@example.test" } } }));
+  await page.route("**/api/auth/list-sessions", (route) => route.fulfill({ json: [{ token: "session-current", createdAt: now, updatedAt: now, expiresAt: now }] }));
+  await page.route("**/api/auth/list-accounts", (route) => route.fulfill({ json: [{ id: "credential-record", providerId: "credential", accountId: "hidden-owner", userId: "hidden-user", createdAt: now, updatedAt: now }, { id: "google-record", providerId: "google", accountId: "hidden-google-subject", userId: "hidden-user", createdAt: now, updatedAt: now }] }));
+}
+
 test("successful search reaches a recommendation and route action", async ({ page }) => {
   await isolate(page);
   await page.goto("/");
@@ -109,6 +118,17 @@ test("account recovery and deletion screens remain usable on mobile", async ({ p
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => document.documentElement.clientWidth));
 });
 
+test("account center shows safe login methods without provider identifiers", async ({ page }) => {
+  await isolateAccount(page);
+  await page.goto("/profile#methods");
+  await expect(page.getByRole("heading", { name: "Способы входа", exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Google", { exact: true })).toBeVisible();
+  await expect(page.getByText("Пароль", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Отключить" })).toHaveCount(2);
+  await expect(page.locator("body")).not.toContainText("hidden-google-subject");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => document.documentElement.clientWidth));
+});
+
 test("@a11y auth page has no serious or critical axe violations", async ({ page }) => {
   await page.goto("/auth");
   const result = await new AxeBuilder({ page }).analyze();
@@ -121,5 +141,13 @@ test("@a11y account recovery screens have no serious or critical axe violations"
   expect(result.violations.filter((item) => ["serious", "critical"].includes(item.impact ?? ""))).toEqual([]);
   await page.goto("/profile/delete");
   result = await new AxeBuilder({ page }).analyze();
+  expect(result.violations.filter((item) => ["serious", "critical"].includes(item.impact ?? ""))).toEqual([]);
+});
+
+test("@a11y account center has no serious or critical axe violations", async ({ page }) => {
+  await isolateAccount(page);
+  await page.goto("/profile");
+  await expect(page.getByText("Google", { exact: true })).toBeVisible();
+  const result = await new AxeBuilder({ page }).analyze();
   expect(result.violations.filter((item) => ["serious", "critical"].includes(item.impact ?? ""))).toEqual([]);
 });

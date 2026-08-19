@@ -9,6 +9,9 @@ describe("AuthPanel", () => {
     expect(html).toContain('type="email"');
     expect(html).toContain('autoComplete="current-password"');
     expect(html).toContain('role="tablist"');
+    expect(html).toContain("Забыли пароль?");
+    expect(html).toContain('name="rememberMe"');
+    expect(html).toContain('aria-busy="false"');
   });
 
   it("renders registration fields and password constraints", () => {
@@ -17,5 +20,6 @@ describe("AuthPanel", () => {
     expect(html).toContain('autoComplete="new-password"');
     expect(html).toContain('minLength="10"');
     expect(html).toContain("Создать аккаунт");
+    expect(html).toContain("Показать");
   });
 });

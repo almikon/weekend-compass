@@ -5,6 +5,7 @@
 | точные координаты, город, даты, preferences | sensitive location / поиск | process; Open‑Meteo, Overpass, OSRM, OpenTripMap | response/search history до 90 дней; provider logs по их policy |
 | IP/network ID | online identifier / security | edge, rate-limit HMAC, providers | raw IP не хранится приложением; edge/provider policy |
 | email/name, password hash или Google ID, session cookie | account / contract-security | PostgreSQL, Google OAuth при выборе | до удаления аккаунта/session expiry |
+| verification/reset records, auth-email delivery metadata | account security | PostgreSQL, Resend | token TTL 1 час; provider metadata по договору, без полного email в application logs |
 | history/favorites/feedback | user content / requested feature | PostgreSQL | до 90 дней или удаления |
 | search/anonymous/event IDs | pseudonymous analytics / consent | PostgreSQL | до 90 дней |
 | request/trace IDs, logs | diagnostics/security | OTLP/backend | proposed 30 days; no coordinates/payload |

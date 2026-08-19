@@ -44,6 +44,7 @@ describe("rate limiter", () => {
   it("keeps endpoint policies distinct", () => {
     expect(RATE_LIMIT_POLICIES.search.limit).toBeLessThan(RATE_LIMIT_POLICIES.geocode.limit);
     expect(RATE_LIMIT_POLICIES.account.windowMs).toBeGreaterThan(RATE_LIMIT_POLICIES.auth.windowMs);
+    expect(RATE_LIMIT_POLICIES.authVerifyResend.limit).toBeLessThan(RATE_LIMIT_POLICIES.authSignIn.limit);
   });
 
   it("returns a safe 429 contract with retry and request headers", async () => {

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useRef, useState } from "react";
 
 type Mode = "signin" | "signup";
 
@@ -14,6 +15,8 @@ export function AuthPanel({ authConfigured, googleConfigured, initialMode, next,
   const [mode, setMode] = useState<Mode>(initialMode);
   const [busy, setBusy] = useState<"email" | "google" | "">("");
   const [error, setError] = useState(oauthError ? "Не удалось войти через Google. Попробуйте ещё раз." : "");
+  const [showPassword, setShowPassword] = useState(false);
+  const errorRef = useRef<HTMLParagraphElement>(null);
 
   function switchMode(value: Mode) {
     setMode(value);
@@ -27,9 +30,10 @@ export function AuthPanel({ authConfigured, googleConfigured, initialMode, next,
     const form = new FormData(event.currentTarget);
     const email = String(form.get("email") ?? "").trim();
     const password = String(form.get("password") ?? "");
+    const verificationResult = `/auth/verify-email?next=${encodeURIComponent(next)}`;
     const payload = mode === "signup"
-      ? { email, password, name: String(form.get("name") ?? "").trim(), callbackURL: next }
-      : { email, password, rememberMe: true, callbackURL: next };
+      ? { email, password, name: String(form.get("name") ?? "").trim(), callbackURL: verificationResult }
+      : { email, password, rememberMe: form.get("rememberMe") === "on", callbackURL: next };
     try {
       const response = await fetch(`/api/auth/${mode === "signup" ? "sign-up" : "sign-in"}/email`, {
         method: "POST",
@@ -37,12 +41,23 @@ export function AuthPanel({ authConfigured, googleConfigured, initialMode, next,
         body: JSON.stringify(payload),
       });
       if (!response.ok) {
+        const body = await response.json().catch(() => null) as { code?: string } | null;
+        if (body?.code === "EMAIL_NOT_VERIFIED") {
+          sessionStorage.setItem("weekend-compass.pending-email", email);
+          window.location.assign(`/auth/check-email?next=${encodeURIComponent(next)}`);
+          return;
+        }
         setError(response.status === 503 ? "Авторизация пока не настроена." : mode === "signup" ? "Не удалось создать аккаунт. Проверьте данные или попробуйте войти." : "Неверная почта или пароль.");
+        requestAnimationFrame(() => errorRef.current?.focus());
         return;
       }
-      window.location.assign(next);
+      if (mode === "signup") {
+        sessionStorage.setItem("weekend-compass.pending-email", email);
+        window.location.assign(`/auth/check-email?next=${encodeURIComponent(next)}`);
+      } else window.location.assign(next);
     } catch {
       setError("Не удалось связаться с сервером. Попробуйте ещё раз.");
+      requestAnimationFrame(() => errorRef.current?.focus());
     } finally {
       setBusy("");
     }
@@ -78,15 +93,16 @@ export function AuthPanel({ authConfigured, googleConfigured, initialMode, next,
     </div>
     {!authConfigured ? <p className="auth-alert" role="alert">Авторизация не настроена. Гостевой поиск продолжает работать.</p> : <>
       {googleConfigured && <><button className="google-auth" type="button" disabled={Boolean(busy)} onClick={signInWithGoogle}><span aria-hidden="true">G</span>{busy === "google" ? "Переходим в Google…" : "Продолжить с Google"}</button><div className="auth-divider"><span>или</span></div></>}
-      <form className="auth-form" onSubmit={submitEmail}>
+      <form className="auth-form" onSubmit={submitEmail} aria-busy={busy === "email"}>
         {mode === "signup" && <label>Имя<input name="name" type="text" autoComplete="name" minLength={2} maxLength={200} required/></label>}
         <label>Электронная почта<input name="email" type="email" autoComplete="email" maxLength={320} required/></label>
-        <label>Пароль<input name="password" type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} minLength={10} maxLength={128} required/><small>{mode === "signup" ? "Минимум 10 символов" : ""}</small></label>
+        <label>Пароль<span className="password-field"><input name="password" type={showPassword ? "text" : "password"} autoComplete={mode === "signup" ? "new-password" : "current-password"} minLength={10} maxLength={128} required/><button type="button" aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>{showPassword ? "Скрыть" : "Показать"}</button></span><small>{mode === "signup" ? "Минимум 10 символов" : ""}</small></label>
+        {mode === "signin" && <div className="auth-options"><label><input name="rememberMe" type="checkbox"/> Запомнить меня</label><Link href={`/auth/forgot-password?next=${encodeURIComponent(next)}`}>Забыли пароль?</Link></div>}
         <button className="auth-submit" type="submit" disabled={Boolean(busy)}>{busy === "email" ? "Подождите…" : mode === "signup" ? "Создать аккаунт" : "Войти"}</button>
       </form>
       {!googleConfigured && <p className="auth-note">Вход через Google появится после настройки OAuth. Почта и пароль уже доступны.</p>}
     </>}
-    {error && <p className="auth-alert" role="alert">{error}</p>}
+    {error && <p className="auth-alert" role="alert" tabIndex={-1} ref={errorRef}>{error}</p>}
     <p className="auth-legal">Продолжая, вы соглашаетесь с <a href="/terms">условиями</a> и <a href="/privacy">политикой конфиденциальности</a>.</p>
   </div>;
 }

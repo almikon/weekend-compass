@@ -2,13 +2,14 @@
 
 ## Настройка
 
-1. Задайте `BETTER_AUTH_SECRET` (минимум 32 случайных байта), `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL` и `DATABASE_URL`. Этого достаточно для email/password.
-2. Для Google создайте OAuth 2.0 Client ID типа Web application. Callback URL: `${BETTER_AUTH_URL}/api/auth/callback/google`. Задайте `GOOGLE_CLIENT_ID` и `GOOGLE_CLIENT_SECRET`.
-3. Выполните `npm run db:migrate`.
+1. Задайте `BETTER_AUTH_SECRET` (минимум 32 случайных байта), `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL` и `DATABASE_URL`.
+2. Для production email/password включите `AUTH_EMAIL_ENABLED=true`, задайте подтверждённый `AUTH_EMAIL_FROM` и `RESEND_API_KEY`. В development безопасный noop не отправляет писем и не мешает гостевому поиску.
+3. Для Google создайте OAuth 2.0 Client ID типа Web application. Callback URL: `${BETTER_AUTH_URL}/api/auth/callback/google`. Задайте `GOOGLE_CLIENT_ID` и `GOOGLE_CLIENT_SECRET`.
+4. Выполните `npm run db:migrate`.
 
 Если `DATABASE_URL` или `BETTER_AUTH_SECRET` отсутствует, гостевой поиск работает, а попытка входа завершается безопасным `503` без утечки конфигурации. Если отсутствуют только Google credentials, email/password продолжает работать, а кнопка Google не показывается.
 
-Email/password использует встроенное хеширование Better Auth; plaintext-пароль не сохраняется. Длина пароля ограничена 10–128 символами. Google и credential account связываются в одного пользователя только при совпадении email; разные email автоматически не связываются.
+Email/password использует встроенные verification/reset tokens и хеширование Better Auth; plaintext-пароль не сохраняется. Длина пароля ограничена 10–128 символами. Полноценная сессия появляется только после подтверждения email. Reset-токен одноразовый, действует по умолчанию час и отзывает прежние сессии. Google и credential account связываются в одного пользователя только при совпадении email; разные email автоматически не связываются.
 
 ## Endpoints
 
@@ -42,4 +43,4 @@ Logout удаляет текущую серверную сессию. Удале
 - при компрометации отозвать OAuth secret, инвалидировать sessions и ротировать `BETTER_AUTH_SECRETS`;
 - distributed limiter Спринта 16 использует общий Redis; перед production задать HMAC secret, trusted-proxy contract и инфраструктурный WAF/CDN limit.
 
-До публичной beta нужен email delivery для подтверждения адреса и восстановления пароля. Базовые регистрация и вход не зависят от почтового провайдера, но production-процесс восстановления аккаунта без него неполон.
+Auth-письма отправляются через изолированный Resend adapter в фоновой задаче. Логи содержат только template id, provider request id и домен получателя. Preview не должен использовать реальные адреса. При сбое доставки verification/reset временно деградируют, но гостевой поиск остаётся доступен.

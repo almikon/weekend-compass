@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { getDatabase } from "./storage/client";
 import { authAccounts, authSessions, authVerifications, users } from "./storage/schema";
+import { getAuthEmailConfig, queueAuthEmail } from "./email";
 
 const DAY = 60 * 60 * 24;
 
@@ -26,6 +27,7 @@ function trustedOrigins(): string[] {
 
 function createAuth() {
   if (!isAuthConfigured()) throw new Error("Authentication is not configured");
+  const email = getAuthEmailConfig();
   const socialProviders = isGoogleAuthConfigured() ? {
     google: {
       clientId: process.env.GOOGLE_CLIENT_ID!,
@@ -45,7 +47,18 @@ function createAuth() {
       enabled: true,
       minPasswordLength: 10,
       maxPasswordLength: 128,
-      autoSignIn: true,
+      autoSignIn: false,
+      requireEmailVerification: true,
+      resetPasswordTokenExpiresIn: email.resetTtlSeconds,
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: async ({ user, url }) => queueAuthEmail({ template: "reset-password", to: user.email, url, expiresInSeconds: email.resetTtlSeconds }),
+    },
+    emailVerification: {
+      sendOnSignUp: true,
+      sendOnSignIn: true,
+      autoSignInAfterVerification: true,
+      expiresIn: email.verificationTtlSeconds,
+      sendVerificationEmail: async ({ user, url }) => queueAuthEmail({ template: "verify-email", to: user.email, url, expiresInSeconds: email.verificationTtlSeconds }),
     },
     socialProviders,
     account: {

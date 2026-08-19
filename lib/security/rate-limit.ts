@@ -5,7 +5,7 @@ import { logServer } from "../logger";
 import { getOrCreateRequestId } from "../request-context";
 import { CooldownCircuit } from "../circuit-breaker";
 
-export type RateLimitPolicyName = "search" | "geocode" | "analytics" | "auth" | "account" | "read";
+export type RateLimitPolicyName = "search" | "geocode" | "analytics" | "auth" | "authSignIn" | "authSignUp" | "authVerifyResend" | "authPasswordResetRequest" | "authPasswordResetComplete" | "account" | "read";
 
 export interface RateLimitPolicy {
   limit: number;
@@ -18,6 +18,11 @@ export const RATE_LIMIT_POLICIES: Record<RateLimitPolicyName, RateLimitPolicy> =
   geocode: { limit: 60, fallbackLimit: 30, windowMs: 60_000 },
   analytics: { limit: 120, fallbackLimit: 60, windowMs: 60_000 },
   auth: { limit: 20, fallbackLimit: 10, windowMs: 60_000 },
+  authSignIn: { limit: 10, fallbackLimit: 5, windowMs: 60_000 },
+  authSignUp: { limit: 5, fallbackLimit: 3, windowMs: 60 * 60_000 },
+  authVerifyResend: { limit: 3, fallbackLimit: 2, windowMs: 60_000 },
+  authPasswordResetRequest: { limit: 5, fallbackLimit: 3, windowMs: 60 * 60_000 },
+  authPasswordResetComplete: { limit: 5, fallbackLimit: 3, windowMs: 60 * 60_000 },
   account: { limit: 5, fallbackLimit: 3, windowMs: 60 * 60_000 },
   read: { limit: 120, fallbackLimit: 60, windowMs: 60_000 },
 };
@@ -99,6 +104,11 @@ function clientKey(request: Request, userId?: string): string {
   return createHmac("sha256", secret).update(`${userId ?? "guest"}|${network}`).digest("hex").slice(0, 32);
 }
 
+export function privacySafeRateLimitIdentity(value: string): string {
+  const secret = process.env.RATE_LIMIT_HMAC_SECRET || process.env.BETTER_AUTH_SECRET || "weekend-compass-development-only";
+  return createHmac("sha256", secret).update(value.trim().toLowerCase()).digest("hex").slice(0, 32);
+}
+
 export interface RateLimitDecision {
   allowed: boolean;
   limit: number;
@@ -156,4 +166,10 @@ export async function enforceRateLimit(
     { error: "Too many requests", code: "RATE_LIMITED", requestId },
     { status: 429, headers: { ...rateLimitHeaders(decision), "Retry-After": String(retryAfter), "X-Request-Id": requestId } },
   );
+}
+
+export async function enforceIdentifierRateLimit(request: Request, policy: RateLimitPolicyName, identifier: string): Promise<NextResponse | null> {
+  const privacySafeIdentifier = privacySafeRateLimitIdentity(identifier);
+  const isolated = new Request(request.url, { headers: { "user-agent": "identifier-scope", "accept-language": "neutral" } });
+  return enforceRateLimit(isolated, policy, privacySafeIdentifier);
 }

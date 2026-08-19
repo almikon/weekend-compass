@@ -11,3 +11,10 @@ test-results/
 .DS_Store
 *sprint*.md
 /docs/
+!/docs/
+/docs/*
+!/docs/account-sprint-1-auth-completion.md
+!/docs/account-sprint-2-security-center.md
+!/docs/account-sprint-3-login-methods.md
+!/docs/account-sprint-4-advanced-security.md
+!/docs/account-sprint-5-operations.md

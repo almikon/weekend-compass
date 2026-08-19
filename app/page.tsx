@@ -14,6 +14,7 @@ import { trackClientEvent } from "@/lib/client-analytics";
 import { AccountControl } from "./components/AccountControl";
 import { ConsentControl } from "./components/ConsentControl";
 import { analyticsConsent } from "@/lib/consent";
+import Link from "next/link";
 
 export default function Home() {
   const [phase, setPhase] = useState<SearchPhase>("initial");
@@ -77,13 +78,13 @@ export default function Home() {
 
   return <main>
     <section className="hero">
-      <nav aria-label="Основная навигация"><div className="brand"><span aria-hidden="true">↗</span> Weekend Compass</div><AccountControl/></nav>
-      <div className="hero-copy"><div className="eyebrow">УМНЫЙ ПОИСК ПОЕЗДОК</div><h1>Найдём, где будет<br/><em>хорошо</em> в эти выходные</h1><p>Сравниваем погоду, расстояние и интересные места — и предлагаем лучшие направления рядом с вами.</p></div>
+      <nav aria-label="Основная навигация"><Link className="brand" href="/" aria-label="Weekend Compass — на главную"><span aria-hidden="true">↗</span> Weekend Compass</Link><AccountControl/></nav>
+      <div className="hero-copy"><div className="eyebrow">ПОЕЗДКА НА ВЫХОДНЫЕ</div><h1>Куда поехать,<br/>чтобы было <em>хорошо</em></h1><p>Один поиск сравнит погоду, дорогу и места вокруг.</p></div>
     </section>
     <section className="search-wrap" aria-label="Параметры поиска"><SearchForm loading={phase === "loading"} onSubmit={submit}/></section>
     <div className="state-wrap"><SearchStatus phase={phase} error={error} warnings={response?.warnings}/></div>
     {response && response.destinations.length > 0 && <section className="results" aria-labelledby="results-title">
-      <div className="results-head"><div><div className="eyebrow">ЛУЧШИЕ ВАРИАНТЫ</div><h2 id="results-title" ref={resultsHeadingRef} tabIndex={-1}>Куда стоит поехать</h2></div></div>
+      <div className="results-head"><div><div className="eyebrow">ПОДХОДЯЩИЕ ВАРИАНТЫ</div><h2 id="results-title" ref={resultsHeadingRef} tabIndex={-1}>Куда стоит поехать</h2></div><p>Сначала — самый сбалансированный вариант.</p></div>
       <ResultsToolbar options={viewOptions} total={response.destinations.length} shown={visibleDestinations.length} onChange={setViewOptions}/>
       {successfulRequest && visibleDestinations.length > 0 && <MapComparison
         origin={successfulRequest.origin}

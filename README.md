@@ -2,6 +2,8 @@
 
 MVP-сервис, который подбирает направления на выходные по погоде, расстоянию и интересным местам.
 
+План развития: [этапы и критерии готовности](docs/roadmap.md), [сценарий пилота](docs/product-vision.md), [словарь](CONTEXT.md), [работа с репозиторием](AGENTS.md). Ниже описана текущая версия MVP.
+
 ## Что умеет MVP
 
 - Ищет исходный город через Open-Meteo Geocoding или использует геолокацию браузера.
@@ -10,7 +12,7 @@ MVP-сервис, который подбирает направления на 
 - Считает собственный рейтинг по погоде, расстоянию и достопримечательностям.
 - Загружает реальные места из OpenStreetMap/Overpass без ключа, при наличии ключа предпочитает OpenTripMap, нормализует источники в категории `nature`, `city`, `culture` и честно показывает качество данных.
 - По запросу пользователя лениво загружает интерактивную карту, синхронизирует её маркеры с карточками и показывает только реальную геометрию маршрута OSRM.
-- При сбое Overpass использует явно отмеченный fallback для районов Москвы и Лондона.
+- При сбое Overpass использует отмеченную резервную подборку для нескольких регионов из `lib/fallback.ts`.
 
 ## Требования
 
@@ -138,7 +140,7 @@ npm run test:watch
 - [Итоги Спринта 7](docs/sprint-7-summary.md)
 - [Итоги Спринта 8](docs/sprint-8-summary.md)
 - [Итоги Спринта 9](docs/sprint-9-summary.md)
-- [Итоги Спринта 10](docs/sprint-10-summary.md)
+- Спринт 10: отдельный отчёт отсутствует.
 - [Итоги Спринта 11](docs/sprint-11-summary.md)
 - [Итоги Спринта 12](docs/sprint-12-summary.md)
 - [Итоги Спринта 13](docs/sprint-13-summary.md)
@@ -162,16 +164,12 @@ npm run test:watch
 - [Security checklist](docs/security-checklist.md)
 - [Кэширование и стоимость API](docs/caching.md)
 - [Авторизация и пользовательские данные](docs/authentication.md)
-- [Аккаунт — Спринт 1: завершение базовой авторизации](docs/account-sprint-1-auth-completion.md)
-- [Аккаунт — Спринт 2: центр безопасности](docs/account-sprint-2-security-center.md)
-- [Аккаунт — Спринт 3: способы входа](docs/account-sprint-3-login-methods.md)
-- [Аккаунт — Спринт 4: усиленная защита](docs/account-sprint-4-advanced-security.md)
-- [Аккаунт — Спринт 5: эксплуатация и метрики](docs/account-sprint-5-operations.md)
+- Аккаунт: [авторизация](docs/authentication.md), [passkeys и 2FA](docs/passkeys-2fa.md), [эксплуатация](docs/account-operations.md).
 - [ADR 0002: прозрачный рейтинг v1](docs/adr/0002-transparent-ranking-v1.md)
 - [ADR 0003: OSRM и контролируемый fallback](docs/adr/0003-osrm-routing-fallback.md)
 - [ADR 0004: доменная модель и происхождение мест](docs/adr/0004-attractions-domain-status.md)
 - [ADR 0005: состояния клиентского поиска](docs/adr/0005-client-search-state.md)
-- [ADR 0006: MapLibre и OpenFreeMap](docs/adr/0006-maplibre-openfreemap.md)
+- MapLibre и OpenFreeMap: [внешние сервисы](docs/external-apis.md).
 - [ADR 0007: Drizzle и PostgreSQL](docs/adr/0007-drizzle-postgresql.md)
 - [ADR 0008: Better Auth и серверные сессии](docs/adr/0008-better-auth-database-sessions.md)
 - [PostgreSQL: схема и эксплуатация](docs/database.md)

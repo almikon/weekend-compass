@@ -50,7 +50,11 @@ export const authClient = {
   listPasskeys: () => result(client.$fetch<Array<{ id: string; name?: string; createdAt: Date }>>("/passkey/list-user-passkeys", { method: "GET" })),
   renamePasskey: (id: string, name: string) => result(client.$fetch<{ passkey: { id: string } }>("/passkey/update-passkey", { method: "POST", body: { id, name } })),
   deletePasskey: (id: string) => result(client.$fetch<{ status: boolean }>("/passkey/delete-passkey", { method: "POST", body: { id } })),
-  enableTwoFactor: (password?: string) => result(client.twoFactor.enable(password ? { password } : {})),
+  enableTwoFactor: async (password?: string) => {
+    const data = await result(client.twoFactor.enable({ method: "totp", password }));
+    if (data.method !== "totp") throw new Error("TOTP_SETUP_UNAVAILABLE");
+    return data;
+  },
   verifyTotp: (code: string, trustDevice = false) => result(client.twoFactor.verifyTotp({ code, trustDevice })),
   verifyBackupCode: (code: string, trustDevice = false) => result(client.twoFactor.verifyBackupCode({ code, trustDevice })),
   disableTwoFactor: (password?: string) => result(client.twoFactor.disable(password ? { password } : {})),

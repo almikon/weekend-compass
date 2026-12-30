@@ -1,6 +1,6 @@
 # Окружения
 
-Цель — OCI-совместимый long-running Node 20 runtime в одном primary region рядом с PostgreSQL. Это сохраняет pooling, background cleanup и Redis semantics; Kubernetes не требуется. Образ слушает `$PORT`, работает непривилегированным пользователем и содержит standalone Next.js server.
+Целевая среда — контейнер с Node.js 22.24.0 в одном регионе с PostgreSQL. Образ слушает `$PORT`, работает непривилегированным пользователем и содержит standalone Next.js server.
 
 | Среда | Данные | Analytics/auth | Поставка |
 | --- | --- | --- | --- |

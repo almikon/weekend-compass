@@ -1,6 +1,6 @@
 # Deployment runbook
 
-CI имеет required jobs `quality`, `integration`, `browser`, `dependency-review`: Node 20.19.4, `npm ci`, lint/typecheck/unit/build, PostgreSQL 16 + Redis 7 integration, Playwright/axe. Диагностика Playwright загружается только при падении на 7 дней. Workflow имеет read-only default permissions, timeout и отменяет устаревшие CI runs.
+CI запускает `quality`, `integration`, `browser`, `dependency-review`: Node 22.24.0, `npm ci`, lint/typecheck/unit/build, PostgreSQL 16 + Redis 7 integration, Playwright/axe. Диагностика Playwright загружается только при падении на 7 дней. Workflow имеет read-only default permissions, timeout и отменяет устаревшие CI runs.
 
 Deploy строит SBOM/provenance OCI image `ghcr.io/<repo>:<sha>`. Staging валидирует environment без печати значений, отдельно применяет `drizzle-kit migrate`, вызывает защищённый deployment webhook с immutable image и выполняет `/api/health/ready` smoke с реальными PostgreSQL/Redis probes. Production повторяет ту же последовательность только после manual dispatch и approval GitHub Environment.
 

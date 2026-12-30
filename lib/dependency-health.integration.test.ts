@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { closeSharedCache } from "./cache/redis-cache";
 import { checkReadiness } from "./dependency-health";
 import { closeDatabase } from "./storage/client";
@@ -10,9 +10,17 @@ const integration = describe.skipIf(!databaseUrl || !redisUrl || !process.env.DA
 integration("dependency readiness wiring", () => {
   it("probes live PostgreSQL and Redis dependencies", async () => {
     try {
+      vi.stubEnv("DATABASE_URL", databaseUrl);
+      vi.stubEnv("REDIS_URL", redisUrl);
+      vi.stubEnv("BETTER_AUTH_SECRET", undefined);
       await expect(checkReadiness({ production: true }))
-        .resolves.toEqual({ ready: true, database: "ready", redis: "ready" });
+        .resolves.toMatchObject({ ready: false, database: "ready", redis: "ready", auth: "required" });
+
+      vi.stubEnv("BETTER_AUTH_SECRET", "test-only-readiness-secret-32-bytes");
+      await expect(checkReadiness({ production: true }))
+        .resolves.toMatchObject({ ready: true, database: "ready", redis: "ready", auth: "ready" });
     } finally {
+      vi.unstubAllEnvs();
       await closeSharedCache();
       await closeDatabase();
     }

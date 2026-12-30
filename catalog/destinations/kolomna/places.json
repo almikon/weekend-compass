@@ -1,0 +1,63 @@
+[
+  {
+    "id": "kolomna-local-history",
+    "name": "Коломенский краеведческий музей",
+    "categoryIds": ["history", "culture", "family"],
+    "sources": [
+      { "url": "https://kolomnamuzej.ru/", "checkedOn": "2026-12-30" },
+      { "url": "https://kolomnamuzej.ru/index.php/otdely/kolomenskij-kraevedcheskij-muzej", "checkedOn": "2026-12-30" },
+      { "url": "https://kolomnamuzej.ru/index.php/posetitelyam/uslugi-i-tseny", "checkedOn": "2026-12-30" },
+      { "url": "https://kolomnamuzej.ru/index.php/posetitelyam/chasto-zadavaemye-voprosy", "checkedOn": "2026-12-30" },
+      { "url": "https://kolomnavisit.ru/ru/tourism/", "checkedOn": "2026-12-30" },
+      { "url": "https://xn--80aabjhkiabkj9b0amel2g.xn--p1ai/post/kolomenskiy-kraevedcheskiy-muzey-1127", "checkedOn": "2026-12-30" },
+      { "url": "https://nataturka.ru/muzey-usadba/kolomna-dostoprimechatelnosti.html", "checkedOn": "2026-12-30" },
+      { "url": "https://zr.ru/content/articles/962104-na-den-iz-moskvy-3-goroda", "checkedOn": "2026-12-30" }
+    ],
+    "entrance": { "latitude": 55.105181, "longitude": 38.754723 },
+    "parking": { "latitude": 55.103083, "longitude": 38.755871 },
+    "schedule": {
+      "week": {
+        "mon": [], "tue": [],
+        "wed": [{ "open": "10:00", "close": "17:00" }],
+        "thu": [{ "open": "10:00", "close": "17:00" }],
+        "fri": [{ "open": "10:00", "close": "17:00" }],
+        "sat": [{ "open": "10:00", "close": "17:00" }],
+        "sun": [{ "open": "10:00", "close": "17:00" }]
+      },
+      "exceptions": {
+        "2026-12-30": [], "2026-12-31": [], "2027-01-01": [],
+        "2027-01-04": [{ "open": "10:00", "close": "17:00" }],
+        "2027-01-05": [{ "open": "10:00", "close": "17:00" }],
+        "2027-01-29": []
+      }
+    },
+    "bookingRequired": false,
+    "durationMinutes": 45,
+    "season": "Зимний график. Последняя пятница месяца — санитарный день. Летние часы уточнить.",
+    "weather": "В помещении.",
+    "tariffs": [
+      { "minAge": 0, "maxAge": 6, "rubles": 0 },
+      { "minAge": 7, "maxAge": 17, "rubles": 250 },
+      { "minAge": 18, "maxAge": null, "rubles": 300 }
+    ],
+    "children": "До 6 лет включительно бесплатно. Нужны документы для льгот.",
+    "pets": "Разрешены только собаки-поводыри.",
+    "accessibility": "Пандус на первый этаж, тактильные экспонаты, оборудованный туалет в отдельном здании. Индукционной петли нет.",
+    "exertion": "Осмотр залов пешком.",
+    "visitCheck": {
+      "date": "2027-01-03",
+      "route": {
+        "provider": "osrm",
+        "source": { "url": "https://router.project-osrm.org/", "checkedOn": "2026-12-30" },
+        "publicOrigin": { "latitude": 55.764, "longitude": 37.605 },
+        "outboundMinutes": 112, "returnMinutes": 112
+      },
+      "tariffs": [
+        { "minAge": 0, "maxAge": 6, "rubles": 0 },
+        { "minAge": 7, "maxAge": 17, "rubles": 250 },
+        { "minAge": 18, "maxAge": null, "rubles": 300 }
+      ],
+      "notes": "Самостоятельный осмотр постоянной экспозиции. Праздничный график 2–8 января: 10:00–17:00, касса до 16:30. На осмотр отведено время обзорной экскурсии. Парковка у кремля платная, тариф уточнить."
+    }
+  }
+]

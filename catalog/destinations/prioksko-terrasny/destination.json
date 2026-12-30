@@ -1,0 +1,8 @@
+{
+  "id": "prioksko-terrasny",
+  "name": "Приокско-Террасный заповедник",
+  "kind": "nature-reserve",
+  "sources": [
+    { "url": "https://pt-zapovednik.ru/", "checkedOn": "2026-12-30" }
+  ]
+}

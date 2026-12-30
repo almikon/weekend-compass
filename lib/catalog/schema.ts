@@ -2,7 +2,9 @@ import { z } from "zod";
 
 const id = z.string().max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 const text = z.string().trim().min(1);
-const url = z.httpUrl().refine(value => {
+// URL normalizes internationalized hosts to ASCII. z.httpUrl() excludes punycode TLDs.
+const domain = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,58}[a-z0-9])$/;
+const url = z.url({ protocol: /^https?$/, hostname: domain }).refine(value => {
   const parsed = URL.parse(value);
   return parsed !== null && !parsed.username && !parsed.password;
 });
@@ -31,8 +33,21 @@ const tariff = z.strictObject({
   maxAge: z.int().nonnegative().nullable(),
   rubles: z.int().nonnegative().nullable(),
 }).refine(t => t.maxAge === null || t.maxAge >= t.minAge, "Invalid age range");
+// Evidence for one public reference trip. Never use as a live route or a recurring price.
+const visitCheck = z.strictObject({
+  date: z.iso.date(),
+  route: z.strictObject({
+    provider: z.literal("osrm"), source, publicOrigin: point, target: z.literal("parking").default("parking"),
+    outboundMinutes: z.int().positive(), returnMinutes: z.int().positive(),
+  }),
+  sessionStarts: z.array(z.iso.time({ precision: -1 })).min(1).optional(),
+  tariffs: z.array(tariff).min(1).nullable(),
+  advertisedFromRubles: z.int().nonnegative().optional(),
+  notes: text,
+});
 const place = z.strictObject({
   ...verified,
+  visitCheck: visitCheck.optional(),
   categoryIds: z.array(id).min(1),
   entrance: point,
   parking: point.nullable(),
@@ -46,7 +61,7 @@ const place = z.strictObject({
   pets: text.nullable(),
   accessibility: text.nullable(),
   exertion: text.nullable(),
-});
+}).refine(p => !p.visitCheck || p.parking !== null, "Reference route requires a parking point");
 const photo = z.strictObject({
   id, placeId: id.nullable(), original: url, author: text, license: text,
   licenseUrl: url, attribution: text, changes: text, source,

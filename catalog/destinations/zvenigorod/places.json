@@ -1,0 +1,62 @@
+[
+  {
+    "id": "zvenigorod-manezh",
+    "name": "Звенигородский манеж: «Звенигород. От земли до неба»",
+    "categoryIds": ["history", "culture"],
+    "sources": [
+      { "url": "https://zvenmuseum.ru/manezh/", "checkedOn": "2026-12-30" },
+      { "url": "https://zvenmuseum.ru/posetitelyam/bilety/", "checkedOn": "2026-12-30" },
+      { "url": "https://zvenmuseum.ru/posetitelyam/parkovka/", "checkedOn": "2026-12-30" },
+      { "url": "https://zvenmuseum.ru/posetitelyam/poseshhenie-s-invalidnostyu/", "checkedOn": "2026-12-30" },
+      { "url": "https://zvenmuseum.ru/posetitelyam/pravila-poseshheniya/", "checkedOn": "2026-12-30" },
+      { "url": "https://zvenmuseum.ru/excursion/multimedijnaya-vystavka-zvenigorod-ot-zemli-do-neba/", "checkedOn": "2026-12-30" },
+      { "url": "https://archi.ru/projects/russia/13536/proekt-restavracii-zvenigorodskogo-manezha", "checkedOn": "2026-12-30" }
+    ],
+    "entrance": { "latitude": 55.729869, "longitude": 36.859654 },
+    "parking": { "latitude": 55.728930, "longitude": 36.854949 },
+    "schedule": {
+      "week": {
+        "mon": [],
+        "tue": [{ "open": "10:00", "close": "18:45" }],
+        "wed": [{ "open": "10:00", "close": "18:45" }],
+        "thu": [{ "open": "10:00", "close": "18:45" }],
+        "fri": [{ "open": "10:00", "close": "18:45" }],
+        "sat": [{ "open": "10:00", "close": "19:45" }],
+        "sun": [{ "open": "10:00", "close": "18:45" }]
+      },
+      "exceptions": {
+        "2026-12-31": [], "2027-01-01": [],
+        "2027-01-02": [{ "open": "10:00", "close": "19:45" }],
+        "2027-01-03": [{ "open": "10:00", "close": "19:45" }],
+        "2027-01-04": [{ "open": "10:00", "close": "19:45" }],
+        "2027-01-05": [{ "open": "10:00", "close": "19:45" }],
+        "2027-01-06": [{ "open": "10:00", "close": "19:45" }],
+        "2027-01-07": [{ "open": "10:00", "close": "19:45" }],
+        "2027-01-08": [{ "open": "10:00", "close": "19:45" }],
+        "2027-01-09": [{ "open": "10:00", "close": "19:45" }],
+        "2027-01-10": [{ "open": "10:00", "close": "19:45" }]
+      }
+    },
+    "bookingRequired": false,
+    "durationMinutes": 60,
+    "season": "Постоянная экспозиция. График после 31 января 2027 года уточнить.",
+    "weather": "В помещении.",
+    "tariffs": null,
+    "children": "До 14 лет только со взрослым. Для детей до 6 лет включительно предусмотрена льгота.",
+    "pets": "Разрешены только собаки-поводыри.",
+    "accessibility": "Пандус, оборудованные туалетные комнаты. Главный вход со стороны улицы Некрасова.",
+    "exertion": "От городской парковки около пяти минут пешком. Осмотр залов занимает 40–60 минут.",
+    "visitCheck": {
+      "date": "2027-01-03",
+      "route": {
+        "provider": "osrm",
+        "source": { "url": "https://router.project-osrm.org/", "checkedOn": "2026-12-30" },
+        "publicOrigin": { "latitude": 55.764, "longitude": 37.605 },
+        "outboundMinutes": 58, "returnMinutes": 57
+      },
+      "tariffs": null,
+      "advertisedFromRubles": 200,
+      "notes": "2–10 января касса до 18:45. Самостоятельный осмотр, билеты в кассе или онлайн. Цена выходного дня от 200 ₽. На странице Манежа указано 250 ₽ для взрослого без разбивки по дням. Полную цену на дату и наличие мест уточнить при покупке."
+    }
+  }
+]

@@ -1,0 +1,8 @@
+{
+  "id": "zvenigorod",
+  "name": "Звенигород",
+  "kind": "city",
+  "sources": [
+    { "url": "https://zvenmuseum.ru/manezh/", "checkedOn": "2026-12-30" }
+  ]
+}

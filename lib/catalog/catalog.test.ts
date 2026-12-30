@@ -6,7 +6,39 @@ const fixture = () => loadCatalog("lib/catalog/fixtures");
 
 describe("catalog", () => {
   it("validates the tracked catalog", async () => {
-    expect((await loadCatalog("catalog")).categories.length).toBeGreaterThan(0);
+    const catalog = await loadCatalog("catalog");
+    for (const id of ["kolomna", "zvenigorod", "prioksko-terrasny"]) {
+      const group = catalog.destinations.find(g => g.destination.id === id);
+      expect(group?.photos.length).toBeGreaterThan(0);
+      expect(group?.places.some(p => p.visitCheck && (p.schedule || p.visitCheck.sessionStarts))).toBe(true);
+    }
+  });
+
+  it("accepts public .рф sources in both Unicode and punycode", async () => {
+    const catalog = await fixture();
+    for (const url of ["https://пример.рф/", "https://xn--e1afmkfd.xn--p1ai/"]) {
+      catalog.destinations[0].destination.sources[0].url = url;
+      expect(catalogSchema.safeParse(catalog).success).toBe(true);
+    }
+  });
+
+  it("requires a parking point for a reference drive and valid local session times", async () => {
+    const catalog = await fixture();
+    const place = catalog.destinations[0].places[0];
+    place.visitCheck = {
+      date: "2027-01-03", notes: "Test", tariffs: null, advertisedFromRubles: 200,
+      route: {
+        publicOrigin: place.entrance, source: place.sources[0], provider: "osrm",
+        target: "parking", outboundMinutes: 65, returnMinutes: 70,
+      },
+      sessionStarts: ["11:00"],
+    };
+    expect(catalogSchema.safeParse(catalog).success).toBe(false);
+    place.parking = place.entrance;
+    expect(catalogSchema.safeParse(catalog).success).toBe(true);
+    expect(audit(catalog)[1].unknown).toContain("visitCheck.tariffs");
+    place.visitCheck.sessionStarts = ["26:00"];
+    expect(catalogSchema.safeParse(catalog).success).toBe(false);
   });
 
   it("reports missing information independently of free admission", async () => {
@@ -28,6 +60,8 @@ describe("catalog", () => {
     "missing license": g => g.photos[0].license = " ",
     "unsafe URL": g => g.photos[0].original = "file:///photo",
     "malformed URL": g => g.photos[0].source.url = "invalid",
+    "single label host": g => g.photos[0].source.url = "https://localhost/",
+    "credentials in URL": g => g.photos[0].source.url = "https://user@example.org/",
     "future verification": g => g.destination.sources[0].checkedOn = "2999-01-01",
     "invalid date": g => g.destination.sources[0].checkedOn = "2025-02-29",
     "reversed hours": g => g.places[0].schedule!.week.sat[0].close = "09:00",

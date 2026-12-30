@@ -1,0 +1,13 @@
+[
+  {
+    "id": "demo-photo",
+    "placeId": "demo-trail",
+    "original": "https://example.org/trail.jpg",
+    "author": "Test",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "attribution": "Test, CC BY 4.0",
+    "changes": "Нет",
+    "source": { "url": "https://example.org/photos", "checkedOn": "2025-01-01" }
+  }
+]

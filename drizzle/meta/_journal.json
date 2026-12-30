@@ -29,6 +29,13 @@
       "when": 1787168140583,
       "tag": "0003_puzzling_gabe_jones",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798627814631,
+      "tag": "0004_catalog_snapshot",
+      "breakpoints": true
     }
   ]
 }

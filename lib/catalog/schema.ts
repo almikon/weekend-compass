@@ -27,6 +27,9 @@ const hours = z.array(z.strictObject({
 const schedule = z.strictObject({
   week: z.record(z.enum(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]), hours),
   exceptions: z.record(z.iso.date(), hours),
+  validThrough: z.iso.date().optional(),
+  lastFridayClosed: z.boolean().optional(),
+  ticketOfficeLeadMinutes: z.int().nonnegative().optional(),
 });
 const tariff = z.strictObject({
   minAge: z.int().nonnegative(),

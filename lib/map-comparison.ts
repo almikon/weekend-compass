@@ -34,7 +34,7 @@ function isValidCoordinate(point: Coordinates): boolean {
     && point.longitude <= 180;
 }
 
-export function limitMapDestinations(destinations: Destination[]): Destination[] {
+export function limitMapDestinations<T extends Pick<Destination, "coordinates">>(destinations: T[]): T[] {
   return destinations.filter((item) => isValidCoordinate(item.coordinates)).slice(0, MAX_MAP_DESTINATIONS);
 }
 

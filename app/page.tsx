@@ -79,7 +79,9 @@ export default function Home() {
   return <main>
     <section className="hero">
       <nav aria-label="Основная навигация"><Link className="brand" href="/" aria-label="Weekend Compass — на главную"><span aria-hidden="true">↗</span> Weekend Compass</Link><AccountControl/></nav>
-      <div className="hero-copy"><div className="eyebrow">ПОЕЗДКА НА ВЫХОДНЫЕ</div><h1>Куда поехать,<br/>чтобы было <em>хорошо</em></h1><p>Один поиск сравнит погоду, дорогу и места вокруг.</p></div>
+      <div className="hero-copy"><div className="eyebrow">ПОЕЗДКА НА ВЫХОДНЫЕ</div><h1>Куда поехать,<br/>чтобы было <em>хорошо</em></h1><p>Один поиск сравнит погоду, дорогу и места вокруг.</p>
+        <Link className="trip-link" href="/trip" prefetch={false}>Поездка на день по приглашению →</Link>
+      </div>
     </section>
     <section className="search-wrap" aria-label="Параметры поиска"><SearchForm loading={phase === "loading"} onSubmit={submit}/></section>
     <div className="state-wrap"><SearchStatus phase={phase} error={error} warnings={response?.warnings}/></div>

@@ -16,6 +16,9 @@
     "entrance": { "latitude": 55.105181, "longitude": 38.754723 },
     "parking": { "latitude": 55.103083, "longitude": 38.755871 },
     "schedule": {
+      "lastFridayClosed": true,
+      "ticketOfficeLeadMinutes": 30,
+      "validThrough": "2027-02-28",
       "week": {
         "mon": [], "tue": [],
         "wed": [{ "open": "10:00", "close": "17:00" }],

@@ -49,7 +49,7 @@ async function fetchProviderJson(
     timeoutMs,
     maxResponseBytes: 1_000_000,
     retry,
-    revalidateSeconds: 1800,
+    revalidateSeconds: init.cache === "no-store" ? undefined : 1800,
     signal: getRequestSignal(),
   });
 }
@@ -596,7 +596,7 @@ export function createOsrmRoutingProvider(client: HttpClient = httpClient): Rout
       const data = await fetchProviderJson(
         `${getServerConfig().routingApiBaseUrl}/route/v1/driving/${coordinates}?${params}`,
         "osrm",
-        {},
+        { cache: "no-store" },
         6000,
         { maxAttempts: 2 },
         client,

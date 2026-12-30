@@ -33,6 +33,19 @@ test("successful search reaches a recommendation and route action", async ({ pag
   await expect(page.getByRole("link", { name: /Открыть маршрут/ })).toHaveAttribute("href", /^https:\/\/www\.openstreetmap\.org\/directions/);
 });
 
+test("MapLibre renders the search result with a local style", async ({ page }) => {
+  await isolate(page);
+  await page.route("https://tiles.openfreemap.org/**", route => route.fulfill({
+    json: { version: 8, sources: {}, layers: [{ id: "background", type: "background" }] },
+  }));
+  await page.goto("/");
+  test.skip(!await page.evaluate(() => Boolean(document.createElement("canvas").getContext("webgl2"))), "WebGL2 required");
+  await page.getByRole("button", { name: "Найти направление" }).click();
+  await page.getByRole("button", { name: "Показать карту" }).click();
+  const map = page.getByRole("region", { name: /Интерактивная карта/ });
+  await expect(map.getByRole("button", { name: "Выбрать направление Cambridge" })).toBeVisible({ timeout: 15_000 });
+});
+
 test("combobox is operable from the keyboard", async ({ page }) => {
   await isolate(page);
   await page.goto("/");

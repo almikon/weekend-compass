@@ -3,7 +3,10 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { count, eq } from "drizzle-orm";
 import { Pool } from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { getAuth } from "../auth";
+import * as mail from "../email";
+import { closeDatabase } from "./client";
 import type { AnalyticsEvent } from "../analytics-events";
 import type { Destination, SearchRequest, SearchResponse } from "../types";
 import { analyticsEvents, authAccounts, authPasskeys, authSessions, authTwoFactors, favoriteDestinations, recommendationFeedback, searchActions, searchResults, searches, userPreferences, users } from "./schema";
@@ -76,6 +79,38 @@ integration("PostgreSQL repositories", () => {
     const result = await pool.query("select to_regclass('public.searches') as searches, to_regclass('public.analytics_events') as events");
     expect(result.rows[0]).toEqual({ searches: "searches", events: "analytics_events" });
   });
+
+  it("creates and revokes a Better Auth session against the migrated schema", async () => {
+    const origin = "http://localhost:3000";
+    const email = `${randomUUID()}@example.test`;
+    const password = randomUUID();
+    const outbox = vi.spyOn(mail, "queueAuthEmail").mockImplementation(() => {});
+    try {
+      vi.stubEnv("DATABASE_URL", url);
+      vi.stubEnv("BETTER_AUTH_SECRET", randomUUID());
+      vi.stubEnv("BETTER_AUTH_URL", origin);
+      vi.stubEnv("AUTH_EMAIL_ENABLED", "false");
+      const auth = getAuth();
+      const signup = await auth.api.signUpEmail({ body: { email, password, name: "Test" } });
+      expect(signup.token).toBeNull();
+      const verification = outbox.mock.calls[0]?.[0];
+      expect(verification?.template).toBe("verify-email");
+      if (!verification?.url) throw new Error("Missing verification URL");
+      const response = await auth.handler(new Request(verification.url));
+      expect(response.status).toBeLessThan(400);
+      const cookie = response.headers.getSetCookie().map(value => value.split(";")[0]).join("; ");
+      const headers = new Headers({ cookie, origin });
+      const session = await auth.api.getSession({ headers });
+      expect(session?.user.email).toBe(email);
+      expect(session?.user.emailVerified).toBe(true);
+      await auth.api.signOut({ headers });
+      expect(await auth.api.getSession({ headers })).toBeNull();
+    } finally {
+      outbox.mockRestore();
+      vi.unstubAllEnvs();
+      await closeDatabase();
+    }
+  }, 15_000);
 
   it("stores a privacy-minimized search and ordered results", async () => {
     const input = request();

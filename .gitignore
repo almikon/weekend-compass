@@ -13,6 +13,13 @@ test-results/
 /docs/
 !/docs/
 /docs/*
+!/docs/adr/
+!/docs/roadmap.md
+!/docs/product-vision.md
+!/docs/catalog-guide.md
+!/docs/pilot-plan.md
+!/docs/current-state.md
+!/docs/technical-debt.md
 !/docs/account-sprint-1-auth-completion.md
 !/docs/account-sprint-2-security-center.md
 !/docs/account-sprint-3-login-methods.md

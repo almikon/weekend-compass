@@ -75,7 +75,11 @@ export function audit(catalog: Catalog, now = Date.now()) {
     for (const place of places) {
       const missing = Object.entries(place).filter(([, v]) => v === null).map(([k]) => k);
       if (place.tariffs?.some(t => t.rubles === null)) missing.push("tariffs.rubles");
-      report(place.id, place.sources, missing);
+      const check = place.visitCheck;
+      if (check && (!check.tariffs || check.tariffs.some(t => t.rubles === null))) {
+        missing.push("visitCheck.tariffs");
+      }
+      report(place.id, check ? [...place.sources, check.route.source] : place.sources, missing);
     }
     for (const photo of photos) report(photo.id, [photo.source], []);
   }

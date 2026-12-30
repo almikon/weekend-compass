@@ -1,0 +1,8 @@
+{
+  "id": "kolomna",
+  "name": "Коломна",
+  "kind": "city",
+  "sources": [
+    { "url": "https://kolomnavisit.ru/ru/tourism/", "checkedOn": "2026-12-30" }
+  ]
+}

@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { Catalog } from "../catalog/schema";
 import {
   boolean,
   check,
@@ -26,6 +27,13 @@ export const searchActionKind = pgEnum("search_action_kind", ["destination_opene
 export const feedbackValue = pgEnum("feedback_value", ["helpful", "not_helpful"]);
 export const feedbackReason = pgEnum("feedback_reason", ["relevant", "weather", "distance", "places", "other"]);
 export const transport = pgEnum("transport", ["car", "public_transport", "any"]);
+
+export const catalogSnapshot = pgTable("catalog_snapshot", {
+  id: smallint("id").primaryKey().default(1),
+  digest: text("digest").notNull(),
+  data: jsonb("data").$type<Catalog>().notNull(),
+  importedAt: timestamp("imported_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [check("catalog_singleton", sql`${table.id} = 1`)]);
 
 export const users = pgTable("users", {
   id: varchar("id", { length: 128 }).primaryKey(),

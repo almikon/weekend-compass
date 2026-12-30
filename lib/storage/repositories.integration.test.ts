@@ -12,6 +12,7 @@ import type { AnalyticsEvent } from "../analytics-events";
 import type { Destination, SearchRequest, SearchResponse } from "../types";
 import { analyticsEvents, authAccounts, authPasskeys, authSessions, authTwoFactors, favoriteDestinations, recommendationFeedback, searchActions, searchResults, searches, userPreferences, users } from "./schema";
 import * as schema from "./schema";
+import { importCatalog, loadCatalog } from "../catalog/catalog";
 import { DrizzleAnalyticsEventRepository, DrizzleProfileRepository, DrizzleRetentionRepository, DrizzleSavedTripsRepository, DrizzleSearchRepository } from "./repositories";
 
 const url = process.env.DATABASE_TEST_URL;
@@ -75,6 +76,35 @@ integration("PostgreSQL repositories", () => {
   }, 30_000);
 
   afterAll(async () => pool?.end());
+
+  it("imports one catalog atomically and preserves IDs across edits", async () => {
+    const catalog = await loadCatalog("lib/catalog/fixtures");
+    const snapshot = () => db.select().from(schema.catalogSnapshot);
+    const first = await importCatalog(db, catalog);
+    expect(first.changed).toBe(true);
+    const original = await snapshot();
+    expect(original).toHaveLength(1);
+    expect(original[0].digest).toBe(first.version);
+    expect(await importCatalog(db, catalog)).toEqual({ ...first, changed: false });
+    expect(await snapshot()).toEqual(original);
+
+    await expect(importCatalog(db, { ...catalog, destinations: [] })).rejects.toThrow(/empty/);
+    const group = catalog.destinations[0];
+    group.slug = "renamed";
+    group.destination.name = "Updated";
+    // Fail inside PostgreSQL after validation, on a real conflicting update.
+    await pool.query("ALTER TABLE catalog_snapshot ADD CONSTRAINT reject_edit CHECK (data #>> '{destinations,0,slug}' <> 'renamed')");
+    try {
+      await expect(importCatalog(db, catalog)).rejects.toThrow();
+      expect(await snapshot()).toEqual(original);
+    } finally {
+      await pool.query("ALTER TABLE catalog_snapshot DROP CONSTRAINT reject_edit");
+    }
+    expect((await importCatalog(db, catalog)).version).not.toBe(first.version);
+    const updated = await snapshot();
+    expect(updated).toHaveLength(1);
+    expect(updated[0].data).toEqual(catalog);
+  });
 
   it("applies migrations to an empty PostgreSQL database", async () => {
     const result = await pool.query("select to_regclass('public.searches') as searches, to_regclass('public.analytics_events') as events");

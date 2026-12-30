@@ -1,0 +1,6 @@
+{
+  "id": "demo-area",
+  "name": "Учебный парк",
+  "kind": "park",
+  "sources": [{ "url": "https://example.org/park", "checkedOn": "2025-01-01" }]
+}

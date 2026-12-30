@@ -1,0 +1,30 @@
+[
+  {
+    "id": "demo-trail",
+    "name": "Учебная тропа",
+    "sources": [{ "url": "https://example.org/trail", "checkedOn": "2025-01-01" }],
+    "categoryIds": ["nature"],
+    "entrance": { "latitude": 1, "longitude": 2 },
+    "parking": null,
+    "schedule": {
+      "week": {
+        "mon": [], "tue": [], "wed": [], "thu": [], "fri": [],
+        "sat": [{ "open": "10:00", "close": "18:00" }],
+        "sun": [{ "open": "10:00", "close": "18:00" }]
+      },
+      "exceptions": { "2025-01-04": [] }
+    },
+    "bookingRequired": false,
+    "durationMinutes": 45,
+    "season": null,
+    "weather": null,
+    "tariffs": [
+      { "minAge": 0, "maxAge": 17, "rubles": 0 },
+      { "minAge": 18, "maxAge": null, "rubles": null }
+    ],
+    "children": null,
+    "pets": null,
+    "accessibility": null,
+    "exertion": null
+  }
+]

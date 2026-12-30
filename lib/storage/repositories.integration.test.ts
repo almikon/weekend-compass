@@ -1,4 +1,7 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { NextRequest } from "next/server";
+import { POST as trip } from "../../app/api/trip/route";
+import * as providers from "../providers";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { count, eq } from "drizzle-orm";
@@ -109,6 +112,43 @@ integration("PostgreSQL repositories", () => {
   it("applies migrations to an empty PostgreSQL database", async () => {
     const result = await pool.query("select to_regclass('public.searches') as searches, to_regclass('public.analytics_events') as events");
     expect(result.rows[0]).toEqual({ searches: "searches", events: "analytics_events" });
+  });
+
+  it("serves invited guests only from the imported catalog, including empty and unavailable states", async () => {
+    const code = randomUUID();
+    const date = "2099-01-03";
+    const catalog = await loadCatalog("lib/catalog/fixtures");
+    const place = catalog.destinations[0].places[0];
+    place.parking = { latitude: 55.6, longitude: 37.5 };
+    place.schedule!.exceptions[date] = [{ open: "10:00", close: "17:00" }];
+    const query = (radiusKm: number) => trip(new NextRequest("http://localhost/api/trip", {
+      method: "POST", headers: { "content-type": "application/json", cookie: `wc-trip=${code}` },
+      body: JSON.stringify({ date, radiusKm, leave: "09:00", homeBy: "20:00", maxMinutes: 120,
+        lunchRubles: 500, origin: { latitude: 55.7, longitude: 37.6 } }),
+    }));
+    const estimate = vi.fn().mockResolvedValue({ durationMinutes: 35, distanceKm: 20, source: "routing-provider" });
+    const routing = vi.spyOn(providers, "createOsrmRoutingProvider").mockReturnValue({ estimate });
+    const weather = vi.spyOn(providers, "fetchWeather").mockResolvedValue([]);
+    try {
+      vi.stubEnv("TRIP_INVITATIONS", "");
+      expect((await query(100)).status).toBe(403);
+      vi.stubEnv("TRIP_INVITATIONS", `${createHash("sha256").update(code).digest("hex")}@2099-01-01`);
+      expect((await query(-1)).status).toBe(400);
+      await importCatalog(db, catalog);
+      const response = await query(100);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      expect((await response.json()).plans[0].id).toBe(place.id);
+      expect(estimate).toHaveBeenCalledTimes(2);
+      expect(await (await query(1)).json()).toEqual({ plans: [], unavailable: false });
+      await db.delete(schema.catalogSnapshot);
+      expect((await query(100)).status).toBe(503);
+    } finally {
+      weather.mockRestore();
+      routing.mockRestore();
+      vi.unstubAllEnvs();
+      await closeDatabase();
+    }
   });
 
   it("creates and revokes a Better Auth session against the migrated schema", async () => {

@@ -85,6 +85,8 @@ describe("OSRM routing adapter", () => {
       expect.objectContaining({
         url: expect.stringContaining("/37.6173,55.7558;38.7783,55.0794?"),
         provider: "osrm",
+        cache: "no-store",
+        revalidateSeconds: undefined,
         timeoutMs: 6000,
       }),
     );

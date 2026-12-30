@@ -30,6 +30,7 @@ nav { max-width: 1240px; margin: auto; display: flex; justify-content: space-bet
 .hero .eyebrow { margin-bottom: 16px; color: #aebdb5; }
 .hero h1 { margin: 0; font-size: clamp(42px, 6vw, 68px); line-height: 1; letter-spacing: -.055em; font-weight: 750; }
 .hero h1 em { color: var(--lime); font-style: normal; }
+.trip-link { display: inline-block; color: var(--lime); padding: 14px 0; font-size: 15px; }
 .hero p { max-width: 590px; margin: 20px auto 0; color: #cbd5d0; font-size: 18px; line-height: 1.5; }
 
 .account-control { display: flex; align-items: center; gap: 6px; position: relative; z-index: 2; }

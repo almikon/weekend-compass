@@ -1,0 +1,76 @@
+import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { loadCatalog } from "../../lib/catalog/catalog";
+import { planTrips, type TripInput } from "../../lib/trip/plan";
+
+test.use({ trace: "off" });
+test.setTimeout(90000);
+
+async function enter(page: Page) {
+  await page.route("https://tiles.openfreemap.org/**", route => route.fulfill({
+    json: { version: 8, sources: {}, layers: [{ id: "background", type: "background" }] },
+  }));
+  const catalog = await loadCatalog("lib/catalog/fixtures");
+  const place = catalog.destinations[0].places[0];
+  place.entrance = { latitude: 55.67, longitude: 37.34 };
+  place.parking = { latitude: 55.68, longitude: 37.33 };
+  await page.route("**/api/trip", async route => {
+    const input: TripInput = route.request().postDataJSON();
+    place.schedule!.exceptions[input.date] = [{ open: "10:00", close: "16:00" }];
+    const result = await planTrips(input, catalog, {
+      estimate: async () => ({ durationMinutes: 45, distanceKm: 40, source: "routing-provider" }),
+    }, async () => null);
+    await route.fulfill({ json: result });
+  });
+  await page.goto("/trip");
+  await page.getByLabel("Код приглашения").fill("playwright-only".repeat(3));
+  await page.getByRole("button", { name: "Продолжить" }).click();
+  await expect(page.getByLabel("Дата поездки")).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("heading", { name: "Когда выезжаем?" })).toBeFocused();
+}
+
+async function choose(page: Page) {
+  await enter(page);
+  await page.getByRole("button", { name: "Далее" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Условия поездки" })).toBeFocused();
+  await page.getByRole("button", { name: "Найти поездки" }).click();
+  await page.getByRole("button", { name: "Выбрать: Учебный парк" }).click();
+}
+
+test("guest selects a trip, sees map, costs and a timed return", async ({ page }) => {
+  await choose(page);
+  await expect(page.getByText("Возвращение домой")).toBeVisible();
+  await expect(page.getByText("14:00")).toBeVisible();
+  await expect(page.getByText("≈ 1216 ₽")).toBeVisible();
+  await expect(page.getByText("Уточнить", { exact: true })).toBeVisible();
+  if (await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2"))) {
+    await expect(page.getByRole("img", { name: "Парковка" })).toBeVisible({ timeout: 20000 });
+  } else {
+    await expect(page.getByText(/Карта недоступна/)).toBeVisible({ timeout: 20000 });
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole("button", { name: "← Назад" }).click();
+  await expect(page.getByRole("heading", { name: "Куда поедем?" })).toBeFocused();
+});
+
+test("empty day can be edited and catalog failure is distinct", async ({ page }) => {
+  await enter(page);
+  await page.getByRole("button", { name: "Далее" }).click();
+  const limit = page.getByLabel("В пути туда", { exact: false });
+  await limit.fill("25");
+  await page.getByRole("button", { name: "Найти поездки" }).click();
+  await expect(page.getByText(/Нет подходящих направлений/)).toBeVisible();
+  await page.getByRole("button", { name: "← Назад" }).click();
+  await expect(limit).toHaveValue("25");
+  await page.route("**/api/trip", route => route.fulfill({ status: 503 }));
+  await page.getByRole("button", { name: "Найти поездки" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("недоступен");
+});
+
+test("@a11y guest program works without a map", async ({ page }) => {
+  await page.addInitScript(() => { Object.defineProperty(HTMLCanvasElement.prototype, "getContext", { value: () => null, configurable: true }); });
+  await choose(page);
+  await expect(page.getByText(/Карта недоступна/)).toBeVisible({ timeout: 20000 });
+  const audit = await new AxeBuilder({ page }).analyze();
+  expect(audit.violations.filter(v => ["serious", "critical"].includes(v.impact ?? "")).map(v => v.id)).toEqual([]);
+});

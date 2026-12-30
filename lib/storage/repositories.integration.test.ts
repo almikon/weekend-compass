@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getAuth } from "../auth";
 import * as mail from "../email";
 import { closeDatabase } from "./client";
+import { POST as unlinkMethod } from "../../app/api/account/methods/unlink/route";
 import type { AnalyticsEvent } from "../analytics-events";
 import type { Destination, SearchRequest, SearchResponse } from "../types";
 import { analyticsEvents, authAccounts, authPasskeys, authSessions, authTwoFactors, favoriteDestinations, recommendationFeedback, searchActions, searchResults, searches, userPreferences, users } from "./schema";
@@ -103,6 +104,22 @@ integration("PostgreSQL repositories", () => {
       const session = await auth.api.getSession({ headers });
       expect(session?.user.email).toBe(email);
       expect(session?.user.emailVerified).toBe(true);
+
+      const recordId = randomUUID();
+      await db.insert(authAccounts).values({
+        id: recordId, accountId: randomUUID(), providerId: "google", userId: signup.user.id,
+      });
+      const unlinked = await unlinkMethod(new Request(`${origin}/api/account/methods/unlink`, {
+        method: "POST", headers: { cookie, origin, "content-type": "application/json" },
+        body: JSON.stringify({ accountRecordId: recordId }),
+      }));
+      expect(unlinked.status).toBe(200);
+      const remaining = await db.select({ provider: authAccounts.providerId })
+        .from(authAccounts).where(eq(authAccounts.userId, signup.user.id));
+      expect(remaining).toEqual([{ provider: "credential" }]);
+
+      const setup = await auth.api.enableTwoFactor({ headers, body: { password, method: "totp" } });
+      expect(setup.method).toBe("totp");
       await auth.api.signOut({ headers });
       expect(await auth.api.getSession({ headers })).toBeNull();
     } finally {

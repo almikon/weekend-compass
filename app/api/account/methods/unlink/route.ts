@@ -23,7 +23,8 @@ export async function POST(request: Request) {
   if (!selected) return NextResponse.json({ error: "Способ входа не найден", code: "ACCOUNT_NOT_FOUND" }, { status: 404 });
   const stillOwned = await getDatabase().select({ id: authAccounts.id }).from(authAccounts).where(and(eq(authAccounts.id, selected.id), eq(authAccounts.userId, auth.session.user.id))).limit(1);
   if (!stillOwned.length) return NextResponse.json({ error: "Способ входа не найден", code: "ACCOUNT_NOT_FOUND" }, { status: 404 });
-  await getAuth().api.unlinkAccount({ headers: request.headers, body: { providerId: selected.providerId, accountId: selected.accountId } });
+  // Better Auth 1.7 expects the local account row ID, not the provider's subject.
+  await getAuth().api.unlinkAccount({ headers: request.headers, body: { accountId: selected.id } });
   queueAuthEmail({ template: "security-notification", to: auth.session.user.email, title: "Способ входа отключён — Weekend Compass", message: "Один из способов входа был отключён. Если это были не вы, проверьте безопасность аккаунта." });
   return NextResponse.json({ status: true });
 }

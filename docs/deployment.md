@@ -1,8 +1,10 @@
 # Deployment runbook
 
-**Фактический путь на 31.12.2026.** В [двух согласованных выпусках](current-state.md) образ `linux/amd64` собирали из Git локально, сверяли контрольную сумму архива и загружали на сервер. В проекте Compose `weekend-compass` (`compose.yaml`, затем `app.compose.yaml`) закреплён образ `weekend-compass:6e3c92b909e5`. Предыдущий — `weekend-compass:95bc41b`. Обновляли только `app`, сохранив PostgreSQL и Redis. Перед следующим выпуском заново сверить фактический образ и конфигурацию.
+**Фактический путь на 31.12.2026.** [Выпуск 122a7db](https://github.com/almikon/weekend-compass/pull/58#issuecomment-8263289002): образ `linux/amd64` собрали из Git локально, сверили SHA-256 архива и метку `org.opencontainers.image.revision`. В проекте Compose `weekend-compass` (`compose.yaml`, затем `app.compose.yaml`) закреплён `weekend-compass:122a7db8e713`. Предыдущий — `weekend-compass:0bf34d427c3a`. Обновляли только `app`, сохранив PostgreSQL и Redis. Перед следующим выпуском заново сверить фактический образ и конфигурацию.
 
-Ниже описан путь через GitHub Actions. Для этих выпусков его не использовали. Сборка `deploy.yml` меняет общий тег `server-test` даже без развёртывания. Изоляция staging и проверка отката остаются в [#4](https://github.com/almikon/weekend-compass/issues/4). Для нового развёртывания требуется отдельное согласование.
+Для каждого развёртывания требуется явное указание владельца. Слияние PR не означает разрешения на выпуск. Ручная сборка `deploy.yml` публикует только тег SHA. Оба webhook получают один и тот же `repository@sha256:…` из результата сборки. Общий `server-test` не обновляется. До запуска проверить поддержку digest на принимающей стороне.
+
+31.12 в окружении `staging` нет переменных, секретов и правил защиты. До первого запуска выделить отдельные хост, БД, Redis и учётные данные, ограничить права webhook стендом, настроить защиту окружения. Сверить `APP_URL`, адреса сервисов и область действия токена с инвентарём production без вывода значений. На синтетических данных проверить readiness, гостевой доступ и возврат к предыдущему digest по [инструкции](rollback.md). Зафиксировать обе версии и длительность в [#4](https://github.com/almikon/weekend-compass/issues/4).
 
 CI запускает `quality`, `integration`, `browser`, `dependency-review`: Node 22.24.0, `npm ci`, lint/typecheck/unit/build, PostgreSQL 16 + Redis 7 integration, Playwright/axe. Диагностика Playwright загружается только при падении на 7 дней. Workflow имеет read-only default permissions, timeout и отменяет устаревшие CI runs.
 

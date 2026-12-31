@@ -355,6 +355,38 @@ test("shared view in a separate profile cannot plan and stops working after revo
   } finally { await guest.close(); }
 });
 
+test("pilot analytics requires opt-in and withdrawal leaves the wizard usable", async ({ page }) => {
+  const calls: string[] = [];
+  await page.route("**/api/trip/metrics", route => {
+    const req = route.request();
+    const body = req.postDataJSON();
+    calls.push(req.method() === "DELETE" ? "delete" : body.stage);
+    if (req.method() === "POST") expect(Object.keys(body).sort()).toEqual(["consent", "stage"]);
+    return route.fulfill({ status: 204 });
+  });
+  await choose(page);
+  expect(calls).toEqual([]);
+  const back = () => page.getByRole("button", { name: "← Назад" }).click();
+  await back();
+  await back();
+  await page.getByText("Добровольная аналитика пилота").click();
+  await page.getByLabel("Разрешаю на время этой страницы").check();
+  const search = async () => {
+    await page.getByRole("button", { name: "Найти для одного" }).click();
+    await page.getByRole("button", { name: "Выбрать: Учебный парк" }).click();
+  };
+  await search();
+  await expect.poll(() => calls).toEqual(["started", "completed", "selected"]);
+  const revoke = page.getByRole("button", { name: "Отозвать согласие и удалить события" });
+  if (!await revoke.isVisible()) await page.getByText("Добровольная аналитика пилота").click();
+  await revoke.click();
+  await expect(page.getByText("События удалены.")).toBeVisible();
+  await back();
+  await back();
+  await search();
+  expect(calls).toEqual(["started", "completed", "selected", "delete"]);
+});
+
 test("@a11y guest program works without a map", async ({ page }) => {
   await page.addInitScript(() => { Object.defineProperty(HTMLCanvasElement.prototype, "getContext", { value: () => null, configurable: true }); });
   await choose(page);

@@ -27,7 +27,7 @@ async function installReader() {
   if (!await caches.match(offlineUrl, { cacheName: "wc-offline-reader-v1" })) throw Error("Reader missing");
 }
 
-export function Offline({ plan, date }: { plan: Plan; date: string }) {
+export function Offline({ plan, date, onUse }: { plan: Plan; date: string; onUse: () => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   async function save() {
@@ -36,6 +36,7 @@ export function Offline({ plan, date }: { plan: Plan; date: string }) {
       await installReader();
       const savedAt = Date.now();
       localStorage.setItem(offlineKey, JSON.stringify({ ...tripSummary(plan, date), savedAt }));
+      onUse();
       setMessage(`Сохранено: ${new Date(savedAt).toLocaleString("ru-RU")}. Добавьте страницу копии в закладки.`);
     } catch {
       setMessage("Не удалось сохранить поездку. Проверьте доступ к памяти браузера или скачайте PDF.");

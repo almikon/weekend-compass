@@ -19,6 +19,8 @@ export default defineConfig({
     timeout: 120_000,
     env: {
       NEXT_PUBLIC_APP_URL: "http://127.0.0.1:3100",
+      PILOT_METRICS_ENABLED: "true",
+      PILOT_METRICS_SECRET: "playwright-only-metrics-secret-for-tests",
       TRIP_INVITATIONS: [
         `${createHash("sha256").update("playwright-only".repeat(3)).digest("hex")}@2099-01-01T00:00:00Z`,
         `${createHash("sha256").update("expired-test".repeat(3)).digest("hex")}@2020-01-01T00:00:00Z`,

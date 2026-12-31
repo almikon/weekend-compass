@@ -23,6 +23,7 @@
     "catalog:import": "tsx scripts/catalog.ts import",
     "catalog:audit": "tsx scripts/catalog.ts audit",
     "catalog:stats": "tsx scripts/catalog.ts stats",
+    "pilot:report": "tsx scripts/pilot-report.ts",
     "db:migrate": "drizzle-kit migrate",
     "db:cleanup": "tsx scripts/retention-cleanup.ts",
     "env:check": "tsx scripts/validate-environment.ts",

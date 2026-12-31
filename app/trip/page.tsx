@@ -14,7 +14,8 @@ export default async function TripPage() {
   return <main className={styles.page}>
     <header><Link className="brand" href="/"><span aria-hidden>↗</span> Weekend Compass</Link></header>
     <section className={styles.card}>
-      {invited ? <Wizard tomorrow={tomorrow}/> : <Invitation/>}
+      {invited ? <Wizard tomorrow={tomorrow} pilot={process.env.PILOT_METRICS_ENABLED === "true" &&
+        (process.env.PILOT_METRICS_SECRET?.length ?? 0) >= 32}/> : <Invitation/>}
       {!invited && <Sharing/>}
     </section>
   </main>;

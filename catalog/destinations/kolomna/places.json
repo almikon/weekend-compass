@@ -1,6 +1,8 @@
 [
   {
     "id": "kolomna-local-history",
+    "minimumAge": 0,
+    "petsAllowed": false,
     "name": "Коломенский краеведческий музей",
     "categoryIds": ["history", "culture", "family"],
     "sources": [

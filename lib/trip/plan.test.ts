@@ -20,6 +20,39 @@ const fixture = async () => {
 };
 
 describe("guest day", () => {
+  it("requires a driver, valid ages and explicit permission for each child and pet", async () => {
+    const { group, place } = await fixture();
+    const party = { adults: 2, ages: [3, 17], older: false, pet: false };
+    const valid = { ...input, date: "2099-01-01", party };
+    expect(tripInput.safeParse(valid).success).toBe(true);
+    for (const change of [{ adults: 0 }, { adults: 8 }, { ages: [-1] }, { ages: [18] }, { ages: [3.5] }, { pet: 1 }]) {
+      expect(tripInput.safeParse({ ...valid, party: { ...party, ...change } }).success).toBe(false);
+    }
+    const run = () => buildPlan({ ...input, party }, group, place, drive, back);
+    expect(run()).toBeUndefined();
+    place.minimumAge = 4;
+    expect(run()).toBeUndefined();
+    place.minimumAge = 3;
+    expect(run()?.people).toBe(4);
+    party.pet = true;
+    expect(run()).toBeUndefined();
+    place.petsAllowed = false;
+    expect(run()).toBeUndefined();
+    place.petsAllowed = true;
+    expect(run()?.cost.lunch).toBe(3200);
+    party.older = true;
+    expect(run()).toBeUndefined();
+    place.accessibility = "Ramp";
+    place.exertion = "Short walk";
+    expect(run()?.people).toBe(4);
+  });
+
+  it("charges the right admission by exact age and counts the car once", async () => {
+    const group = (await loadCatalog("catalog")).destinations.find(g => g.slug === "kolomna")!;
+    const party = { adults: 2, ages: [0, 3, 6, 7, 17], older: false, pet: false };
+    const cost = buildPlan({ ...input, party }, group, group.places[0], drive, back)?.cost;
+    expect(cost).toEqual({ ticket: 1100, lunch: 5600, fuel: 1040, subtotal: 7740 });
+  });
   it("respects the Moscow date, future dates and local time bounds", () => {
     expect(moscowDay(Date.parse("2026-12-31T21:00Z"))).toBe("2027-01-01");
     const valid = { ...input, date: "2099-01-01" };

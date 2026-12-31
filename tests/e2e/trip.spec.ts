@@ -14,6 +14,7 @@ async function enter(page: Page) {
   const place = catalog.destinations[0].places[0];
   place.entrance = { latitude: 55.67, longitude: 37.34 };
   place.parking = { latitude: 55.68, longitude: 37.33 };
+  place.minimumAge = 0;
   await page.route("**/api/trip", async route => {
     const input: TripInput = route.request().postDataJSON();
     place.schedule!.exceptions[input.date] = [{ open: "10:00", close: "16:00" }];
@@ -31,9 +32,7 @@ async function enter(page: Page) {
 
 async function choose(page: Page) {
   await enter(page);
-  await page.getByRole("button", { name: "Далее" }).press("Enter");
-  await expect(page.getByRole("heading", { name: "Условия поездки" })).toBeFocused();
-  await page.getByRole("button", { name: "Найти поездки" }).click();
+  await page.getByRole("button", { name: "Найти для одного" }).press("Enter");
   await page.getByRole("button", { name: "Выбрать: Учебный парк" }).click();
 }
 
@@ -64,12 +63,12 @@ test("Russian dates, Monday-first calendar and 24-hour time work in an English b
   await expect(calendar.locator("span").first()).toHaveText("Пн");
   await calendar.getByRole("button", { name: original }).click();
   await date.fill("31.02.2032");
-  await page.getByRole("button", { name: "Далее" }).click();
+  await page.getByRole("button", { name: "Настроить поездку" }).click();
   await expect(page.getByText(/Введите существующую дату/)).toBeVisible();
   await date.fill(original.replaceAll(".", ""));
   await page.getByLabel("Выезд", { exact: true }).fill("0930");
   await page.getByLabel("Дома до").fill("2105");
-  await page.getByRole("button", { name: "Далее" }).click();
+  await page.getByRole("button", { name: "Настроить поездку" }).click();
   await expect(page.getByText(`${original} · 09:30–21:05 мск`)).toBeVisible();
   await page.getByRole("button", { name: "← Назад" }).click();
   await expect(date).toHaveValue(original);
@@ -78,6 +77,7 @@ test("Russian dates, Monday-first calendar and 24-hour time work in an English b
 
 test("empty day can be edited and catalog failure is distinct", async ({ page }) => {
   await enter(page);
+  await page.getByRole("button", { name: "Настроить поездку" }).click();
   await page.getByRole("button", { name: "Далее" }).click();
   const limit = page.getByLabel("В пути туда", { exact: false });
   await limit.fill("25");
@@ -88,6 +88,31 @@ test("empty day can be edited and catalog failure is distinct", async ({ page })
   await page.route("**/api/trip", route => route.fulfill({ status: 503 }));
   await page.getByRole("button", { name: "Найти поездки" }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("недоступен");
+});
+
+test("family draft survives quick search and invalid ages", async ({ page }) => {
+  await enter(page);
+  const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  await click("Настроить поездку");
+  await page.getByLabel("Взрослые").fill("2");
+  const ages = page.getByLabel("Возраст детей");
+  await ages.fill("18");
+  await click("Далее");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("от 0 до 17");
+  await ages.fill("3, 8");
+  await click("Далее");
+  await expect(page.getByLabel("Радиус поиска (км)")).toHaveValue("200");
+  await expect(page.getByLabel("В пути туда", { exact: false })).toHaveValue("120");
+  await click("Найти поездки");
+  await click("Выбрать: Учебный парк");
+  await expect(page.getByText("Расходы на всех · 4 чел.")).toBeVisible();
+  await click("← Назад");
+  await click("Изменить настройки");
+  await click("Найти для одного");
+  await expect(page.getByText("Один взрослый", { exact: true })).toBeVisible();
+  await click("← Назад");
+  await click("Настроить поездку");
+  await expect(ages).toHaveValue("3, 8");
 });
 
 test("@a11y guest program works without a map", async ({ page }) => {

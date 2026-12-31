@@ -64,7 +64,25 @@ function Budget({ plan }: { plan: Plan }) {
   </>;
 }
 
-function Program({ plan, origin }: { plan: Plan; origin: Coordinates }) {
+function Rain({ plan, choose }: { plan: Plan; choose: (option: Plan) => void }) {
+  const { backup, warnings, missingHours } = plan;
+  return <>
+    {missingHours && <p>Почасовой прогноз доступен не для всей прогулки.</p>}
+    {warnings.length > 0 && <aside className={styles.rain}>
+      <strong>Возможны осадки во время прогулки</strong>
+      <ul>{warnings.map(w => <li key={w}>{w}</li>)}</ul>
+      {backup ? <>
+        <strong>Запасная программа · {backup.name}</strong>
+        <p>{backup.stops.map(s => s.name).join(" → ")}. Посещения в помещении, до входа нужно дойти пешком.</p>
+        <p>Туда {backup.out.durationMinutes} мин · дома в {backup.events.at(-1)?.[0]} · ≈ {backup.cost.subtotal} ₽
+          {backup.incomplete && " (неполная смета)"}</p>
+        <button className={styles.secondary} onClick={() => choose(backup)}>Открыть запасную программу: {backup.name}</button>
+      </> : <p>Подходящей замены в помещении нет. Проверьте прогноз перед выездом.</p>}
+    </aside>}
+  </>;
+}
+
+function Program({ plan, origin, choose }: { plan: Plan; origin: Coordinates; choose: (option: Plan) => void }) {
   const [failed, setFailed] = useState(false);
   const [map, setMap] = useState<typeof import("../components/DestinationMap")>();
   const onError = useCallback(() => setFailed(true), []);
@@ -81,6 +99,7 @@ function Program({ plan, origin }: { plan: Plan; origin: Coordinates }) {
   return <>
     <Pace plan={plan}/>
     <p>{plan.weather || "Прогноз пока недоступен"} · {plan.out.durationMinutes} мин туда, {plan.back.durationMinutes} мин обратно без пробок</p>
+    <Rain plan={plan} choose={choose}/>
     <ol className={styles.timeline}>{plan.events.map(([time, label]) =>
       <li key={`${time}-${label}`}><time>{time}</time><span>{label}</span></li>)}</ol>
     <p>{plan.notes}</p><p>{plan.accessibility} {plan.exertion}</p>
@@ -133,6 +152,11 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, [step]);
   function go(next: Step) { setMessage(""); setStep(next); }
+  function choose(plan: Plan) {
+    setSelected(plan);
+    go("program");
+    if (step === "program") heading.current?.focus();
+  }
   function locate() {
     if (!navigator.geolocation) return setMessage("Геолокация недоступна. Можно выехать из центра Москвы.");
     setBusy(true);
@@ -250,6 +274,8 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
               {pace.label} · {pace.min}–{pace.max}
             </label>)}
           </fieldset>
+          <label className={styles.check}><input type="checkbox" checked={!!input.preferIndoors}
+            onChange={e => setInput({ ...input, preferIndoors: e.target.checked })}/>В дождь предпочитаю помещения</label>
           <label>В пути туда, до (мин)<input type="number" required min="1" max="360" defaultValue={input.maxMinutes} onChange={e => setInput({ ...input, maxMinutes: e.target.valueAsNumber })}/></label>
           <label>Радиус поиска (км)<input type="number" required min="1" max="300" defaultValue={input.radiusKm} onChange={e => setInput({ ...input, radiusKm: e.target.valueAsNumber })}/></label>
           <label>На обед с человека (₽)<input type="number" required min="0" max="50000" defaultValue={input.lunchRubles} onChange={e => setInput({ ...input, lunchRubles: e.target.valueAsNumber })}/></label>
@@ -262,7 +288,9 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
     </form>}
     {step === "results" && <>
       {!groups.length && !message && <p role="status">Нет подходящих направлений. Проверьте состав компании, дату, радиус, время и бюджет поездки.</p>}
-      {groups.length > 0 && <p>Сначала больше совпадений по интересам, затем короче дорога туда. При равенстве выше полная смета, затем меньшие расходы.</p>}
+      {groups.length > 0 && <p>{!quick && input.preferIndoors
+        ? "Сначала варианты без предупреждений об осадках, затем совпадения по интересам."
+        : "Сначала совпадения по интересам, затем варианты без предупреждений об осадках."} Далее сравниваем дорогу туда, полноту сметы и расходы.</p>}
       {!quick && <p>В пути туда до {input.maxMinutes} мин · {input.budgetRubles ? `бюджет ${input.budgetRubles} ₽` : "без ограничения бюджета"}</p>}
       {groups.map(group => <section key={group.label}>
         <h2>{group.label}</h2>
@@ -273,13 +301,14 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
         {interests.length > 0 && <p>{plan.matches.length ? `По вашим интересам: ${plan.matches.join(", ")}` : "Другой вариант · без совпадений по интересам"}</p>}
         <p>{plan.out.durationMinutes} мин в пути · дома в {plan.events.at(-1)?.[0]}</p>
         <p>{plan.weather || "Прогноз пока недоступен"}</p>
+        <Rain plan={plan} choose={choose}/>
         <p>Учтённые расходы ≈ {plan.cost.subtotal} ₽</p>
         <Budget plan={plan}/>
-        <button className={styles.primary} onClick={() => { setSelected(plan); go("program"); }}>Выбрать: {plan.name}</button>
+        <button className={styles.primary} onClick={() => choose(plan)}>Выбрать: {plan.name}</button>
         </article>)}
       </section>)}
     </>}
-    {step === "program" && selected && <Program plan={selected} origin={input.origin}/>}
+    {step === "program" && selected && <Program key={selected.stops.map(s => s.id).join(",")} plan={selected} origin={input.origin} choose={choose}/>}
     {step === "results" && !quick && <button className={styles.secondary} onClick={() => go("when")}>Изменить настройки</button>}
     {index > 0 && <button className={styles.secondary} disabled={busy} onClick={() => go(path[index - 1])}>← Назад</button>}
   </>;

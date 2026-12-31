@@ -39,6 +39,7 @@
     "bookingRequired": false,
     "durationMinutes": 45,
     "season": "Зимний график. Последняя пятница месяца — санитарный день. Летние часы уточнить.",
+    "setting": "indoor",
     "weather": "В помещении.",
     "tariffs": [
       { "minAge": 0, "maxAge": 6, "rubles": 0 },
@@ -84,6 +85,7 @@
     "bookingRequired": false,
     "durationMinutes": 20,
     "season": "Дневная остановка у стены между Маринкиной и Грановитой башнями. Без входа в башни.",
+    "setting": "outdoor",
     "weather": "На улице. При гололёде прогулку лучше пропустить.",
     "tariffs": [{ "minAge": 0, "maxAge": null, "rubles": 0 }],
     "children": null,

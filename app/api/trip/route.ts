@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { rejectCrossOriginMutation } from "@/lib/auth-guard";
 import { catalogSchema } from "@/lib/catalog/schema";
-import { createOsrmRoutingProvider, fetchWeather } from "@/lib/providers";
+import { createOsrmRoutingProvider, weatherProvider } from "@/lib/providers";
 import { createRoutingService } from "@/lib/routing-service";
 import { getOrCreateRequestId, withRequestContext } from "@/lib/request-context";
 import { readJsonBody, RequestBodyError } from "@/lib/security/body";
@@ -27,10 +27,8 @@ export async function POST(request: NextRequest) {
       if (!catalog.destinations.length) return new NextResponse(null, { status: 503 });
       // Keep a guest's starting point out of shared route caches.
       const routing = createRoutingService(createOsrmRoutingProvider(), { cacheTtlMs: 0, fallbackCacheTtlMs: 0 });
-      const result = await planTrips(input.data, catalog, routing, async (point, date) => {
-        const day = (await fetchWeather(point, [date])).find(d => d.date === date);
-        return day ? [day.description, day.maxTemperature === null ? "" : `до ${day.maxTemperature} °C`].filter(Boolean).join(", ") : null;
-      });
+      const result = await planTrips(input.data, catalog, routing,
+        (point, date) => weatherProvider.getForecast(point, [date]));
       return NextResponse.json(result, { headers: { "Cache-Control": "private, no-store" } });
     } catch (error) {
       return new NextResponse(null, { status: error instanceof RequestBodyError ? error.status : 503 });

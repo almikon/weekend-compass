@@ -109,6 +109,19 @@ integration("PostgreSQL repositories", () => {
     expect(updated[0].data).toEqual(catalog);
   });
 
+  it("upgrades and rolls back the six-place snapshot without losing the previous format", async () => {
+    const current = await loadCatalog("catalog");
+    const previous = structuredClone(current);
+    for (const group of previous.destinations) for (const place of group.places) delete place.setting;
+    const original = await importCatalog(db, previous);
+    const next = await importCatalog(db, current);
+    expect(next.changed).toBe(true);
+    expect(await importCatalog(db, current)).toEqual({ version: next.version, changed: false });
+    expect((await db.select().from(schema.catalogSnapshot))[0].data).toEqual(current);
+    expect(await importCatalog(db, previous)).toEqual({ version: original.version, changed: true });
+    expect((await db.select().from(schema.catalogSnapshot))[0].data).toEqual(previous);
+  });
+
   it("applies migrations to an empty PostgreSQL database", async () => {
     const result = await pool.query("select to_regclass('public.searches') as searches, to_regclass('public.analytics_events') as events");
     expect(result.rows[0]).toEqual({ searches: "searches", events: "analytics_events" });
@@ -128,7 +141,7 @@ integration("PostgreSQL repositories", () => {
     }));
     const estimate = vi.fn().mockResolvedValue({ durationMinutes: 35, distanceKm: 20, source: "routing-provider" });
     const routing = vi.spyOn(providers, "createOsrmRoutingProvider").mockReturnValue({ estimate });
-    const weather = vi.spyOn(providers, "fetchWeather").mockResolvedValue([]);
+    const weather = vi.spyOn(providers.weatherProvider, "getForecast").mockRejectedValue(new Error("No forecast"));
     try {
       vi.stubEnv("TRIP_INVITATIONS", "");
       expect((await query(100)).status).toBe(403);

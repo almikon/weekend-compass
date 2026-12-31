@@ -6,7 +6,7 @@ import { planTrips, type TripInput } from "../../lib/trip/plan";
 test.use({ trace: "off" });
 test.setTimeout(90000);
 
-async function enter(page: Page, walk = false) {
+async function enter(page: Page, walk = false, rain = false) {
   await page.route("https://tiles.openfreemap.org/**", route => route.fulfill({
     json: { version: 8, sources: {}, layers: [{ id: "background", type: "background" }] },
   }));
@@ -18,13 +18,23 @@ async function enter(page: Page, walk = false) {
   await page.route("**/api/trip", async route => {
     const input: TripInput = route.request().postDataJSON();
     place.schedule!.exceptions[input.date] = [{ open: "10:00", close: "16:00" }];
+    if (rain) {
+      place.setting = "outdoor";
+      const museum = structuredClone(catalog.destinations[0]);
+      museum.destination.name = "Учебный музей";
+      Object.assign(museum.places[0], { id: "museum", name: "Зал истории", setting: "indoor" });
+      catalog.destinations[1] = museum;
+    }
     if (walk) catalog.destinations[0].places[1] = {
       ...place, id: "scenic-stop", name: "Смотровая площадка", parking: null,
       walkFrom: { placeId: place.id, minutes: 10, returnMinutes: 20 },
     };
     const result = await planTrips(input, catalog, {
       estimate: async () => ({ durationMinutes: 45, distanceKm: 40, source: "routing-provider" }),
-    }, async () => null);
+    }, async () => rain ? { utcOffsetSeconds: 10800, days: [], hours: [{
+      localTime: `${input.date}T11:00`, precipitation: 1, rainProbability: 75,
+      temperature: null, windSpeed: null, cloudCover: null, weatherCode: null,
+    }] } : null);
     await route.fulfill({ json: result });
   });
   await page.goto("/trip");
@@ -39,6 +49,26 @@ async function choose(page: Page) {
   await page.getByRole("button", { name: "Найти для одного" }).press("Enter");
   await page.getByRole("button", { name: "Выбрать: Учебный парк" }).click();
 }
+
+test("opens an indoor backup from a rainy walk and returns to the results", async ({ page }) => {
+  await enter(page, false, true);
+  const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  await click("Настроить поездку");
+  await click("Далее");
+  await click("Не важно");
+  await page.getByLabel("В дождь предпочитаю помещения").check();
+  await click("Найти поездки");
+  await expect(page.locator("article h3").first()).toHaveText("Учебный музей");
+  await expect(page.getByText("10:00–10:45 · Учебная тропа")).toBeVisible();
+  await click("Выбрать: Учебный парк");
+  await click("Открыть запасную программу: Учебный музей");
+  await expect(page.getByRole("heading", { name: "Учебный музей" })).toBeFocused();
+  await expect(page.getByText("1. Зал истории · до 10:45")).toBeVisible();
+  await expect(page.getByText("Возвращение домой")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await click("← Назад");
+  await expect(page.getByRole("heading", { name: "Куда поедем?" })).toBeFocused();
+});
 
 test("orders a walking stop after the main visit on the timeline and map", async ({ page }) => {
   await enter(page, true);

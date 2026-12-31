@@ -2,7 +2,7 @@
 
 Исходные JSON храним в Git по [ADR 0012](adr/0012-versioned-catalog.md). PostgreSQL хранит [текущую версию](adr/0015-catalog-snapshot.md). Действующий поиск пока работает отдельно.
 
-В Git три направления, шесть мест и три фотографии. Снимок выпуска `95bc41b` содержит три места. Дополнительные остановки [#31](https://github.com/almikon/weekend-compass/issues/31) подготовлены для [планировщика #32](https://github.com/almikon/weekend-compass/issues/32). На этапе 3 запланированы [отчёт о качестве #37](https://github.com/almikon/weekend-compass/issues/37) и [расширение до 30 направлений и 150–300 мест #38](https://github.com/almikon/weekend-compass/issues/38).
+В Git три направления, шесть мест и три фотографии. Снимок выпуска `95bc41b` содержит три места. Дополнительные остановки [#31](https://github.com/almikon/weekend-compass/issues/31) подготовлены для [планировщика #32](https://github.com/almikon/weekend-compass/issues/32). [Отчёт о качестве #37](https://github.com/almikon/weekend-compass/issues/37) доступен через `npm run catalog:audit`. На этапе 3 запланировано [расширение до 30 направлений и 150–300 мест #38](https://github.com/almikon/weekend-compass/issues/38).
 
 1. Для каждого направления проверить реальную доступность для выбранной точки и даты. При превышении лимитов сохранить честную оценку, даже если направление не попадёт в выдачу.
 2. Для каждого `catalog/destinations/<slug>/` подготовить `destination.json`, `places.json`, `photos.json`. Общие интересы — `catalog/categories.json`. Использовать постоянные идентификаторы. Возможны города, усадьбы, природные территории, парки, святыни, загородные развлечения и группы объектов.

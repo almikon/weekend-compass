@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weekend Compass · Макет поездки</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0;background:#f1f2e9;color:#173c31;font:16px/1.45 system-ui,sans-serif}
+main {margin:auto;width:min(100%,420px);padding:16px}
+header {display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;font-weight:700}
+small {font-size:13px;letter-spacing:.06em}
+section {padding:20px;background:white;border-radius:22px;box-shadow:0 8px 32px #173c3110}
+h1 {font-size:26px;line-height:1.12;margin:14px 0;letter-spacing:-.035em}
+p {margin:12px 0;color:#3d594d}
+label {display:block;margin-top:12px;font-weight:600}
+input,select,button {width:100%;min-height:46px;min-width:0;font:inherit;border-radius:12px;padding:10px;color:inherit;background:#f7f8f4;border:1px solid #80948c}
+button {cursor:pointer;font-weight:650;margin-top:12px;background:white}
+button.primary {background:#123c31;color:#e0ff91;border-color:#123c31}
+button:hover {border-color:#23543d;box-shadow:0 0 0 2px #9bc779}
+.pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.option {display:flex;gap:10px;align-items:center;font-weight:500;min-height:44px;margin:0}
+input[type=checkbox] {width:22px;min-height:22px;flex:none;accent-color:#215440}
+aside {border-radius:14px;background:#ecf6d3;padding:12px;margin:16px 0;overflow-wrap:anywhere}
+[role=alert] {color:#9c271f;font-weight:600}
+:focus-visible {outline:3px solid #2762a5;outline-offset:3px}
+footer {font-size:14px;padding:12px}
+</style>
+<main>
+<header>Weekend Compass <small>МАКЕТ · #28</small></header>
+<form novalidate>
+<section>
+  <small>01 / 04 · ИЗ МОСКВЫ НА МАШИНЕ</small>
+  <h1 tabindex="-1">Когда выезжаем?</h1>
+  <p>Старт с Тверского бульвара. Время московское.</p>
+  <label>Дата поездки<input name="date" value="03.01.2027" inputmode="numeric"></label>
+  <div class="pair">
+    <label>Выезд<input name="leave" value="09:00" inputmode="numeric"></label>
+    <label>Дома до<input name="home" value="20:00" inputmode="numeric"></label>
+  </div>
+  <aside>Быстрый поиск: один взрослый, до 120 минут в пути, 200 км, умеренный темп. Бюджет не ограничен.</aside>
+  <button class="primary" value="quick">Найти для одного</button>
+  <button value="next">Настроить поездку</button>
+</section>
+<section hidden>
+  <small>02 / 04 · КОМПАНИЯ</small>
+  <h1 tabindex="-1">Кто едет?</h1>
+  <label>Взрослые<input name="adults" value="1" inputmode="numeric"></label>
+  <label>Возраст детей через запятую<input name="ages" placeholder="Например, 3, 8"></label>
+  <p>Если детей нет, оставьте поле пустым.</p>
+  <label class="option"><input name="older" type="checkbox">Со старшими родственниками</label>
+  <label class="option"><input name="pet" type="checkbox">С питомцем</label>
+  <button class="primary" value="next">Далее</button>
+</section>
+<section hidden>
+  <small>03 / 04 · ИНТЕРЕСЫ</small>
+  <h1 tabindex="-1">Что интересно?</h1>
+  <p>Выберите несколько вариантов или пропустите этот шаг.</p>
+  <div id="interests"></div>
+  <button class="primary" value="next">Далее</button>
+  <button value="skip">Не важно</button>
+</section>
+<section hidden>
+  <small>04 / 04 · УСЛОВИЯ</small>
+  <h1 tabindex="-1">Как проведём день?</h1>
+  <label>В одну сторону, мин<input name="minutes" inputmode="numeric" value="120"></label>
+  <label>Радиус, км<input name="radius" inputmode="numeric" value="200"></label>
+  <label>Бюджет на всех, ₽<input name="budget" inputmode="numeric" placeholder="Без ограничения"></label>
+  <label>Темп<select name="pace"><option>Спокойный</option><option selected>Умеренный</option><option>Насыщенный</option></select></label>
+  <label class="option"><input type="checkbox" name="rain">В дождь предпочитаем помещения</label>
+  <button class="primary" value="next">Найти поездки</button>
+</section>
+<section hidden>
+  <small>ПРИМЕР ВЫДАЧИ</small>
+  <h1 tabindex="-1"></h1>
+  <aside id="summary"></aside>
+  <p id="result"></p>
+  <button type="button" id="empty">Показать пустой результат</button>
+  <button value="edit">Изменить настройки</button>
+</section>
+<p role="alert"></p>
+<button type="button" id="back" hidden>← Назад</button>
+</form>
+<footer>Демонстрация на 31.12.2026. Поиск, цены и маршруты не рассчитываются. Ответы остаются в этой вкладке.</footer>
+</main>
+<script>
+const form = document.querySelector("form");
+const pages = [...form.querySelectorAll("section")];
+const back = document.querySelector("#back");
+const empty = document.querySelector("#empty");
+const alertBox = form.querySelector("[role=alert]");
+const field = name => form.elements.namedItem(name);
+const value = name => field(name).value.trim();
+const interests = ["Природа","История и архитектура","Культура и искусство","Гастрономия","С детьми","Активный отдых","Духовные места","Красивые места","Спокойный отдых"];
+for (const text of interests) {
+  const label = document.createElement("label");
+  label.className = "option";
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.name = "interest";
+  box.value = text;
+  label.append(box,text);
+  document.querySelector("#interests").append(label);
+}
+let step = 0, quick = false, noResults = false;
+function show(index) {
+  step = index;
+  pages.forEach((p,i) => p.hidden = i !== step);
+  back.hidden = step === 0;
+  alertBox.textContent = "";
+  pages[step].querySelector("h1").focus();
+  window.scrollTo(0,0);
+}
+function fail(name,text) {
+  (field(name).closest(".pair") || field(name).closest("label")).after(alertBox);
+  alertBox.textContent = text;
+  field(name).focus();
+}
+function renderResult() {
+  const details = [`${value("date")} · ${value("leave")}–${value("home")} мск`];
+  if (quick) details.push("Один взрослый · 120 мин · 200 км · умеренный темп");
+  else {
+    const group = [`Взрослых: ${value("adults")}`];
+    if (value("ages")) group.push(`возраст детей: ${value("ages")}`);
+    if (field("older").checked) group.push("со старшими");
+    if (field("pet").checked) group.push("с питомцем");
+    details.push(group.join(", "),new FormData(form).getAll("interest").join(", ") || "Любые интересы",
+      `${value("minutes")} мин · ${value("radius")} км`,value("budget") ? `до ${value("budget")} ₽ на всех` : "Без ограничения бюджета",
+      value("pace")+" темп");
+    if (field("rain").checked) details.push("В дождь — в помещении");
+  }
+  document.querySelector("#summary").textContent = details.join(" · ");
+  pages[4].querySelector("h1").textContent = noResults ? "Нет подходящих поездок" : "Куда поедем?";
+  document.querySelector("#result").textContent = noResults ? "Попробуйте другую дату или увеличьте время в пути." :
+    "Пример карточки: Звенигород · Манеж и сквер Чехова. Совместимость с вашими условиями в макете не проверяется.";
+  empty.textContent = noResults ? "Вернуть пример" : "Показать пустой результат";
+}
+back.onclick = () => show(step === 4 && quick ? 0 : step - 1);
+empty.onclick = () => { noResults = !noResults; renderResult(); show(4); };
+form.onsubmit = event => {
+  event.preventDefault();
+  const action = event.submitter?.value;
+  if (action === "edit") return show(0);
+  if (step === 0) {
+    const date = /^(\d\d)\.(\d\d)\.(\d{4})$/.exec(value("date")) || /^(\d\d)(\d\d)(\d{4})$/.exec(value("date"));
+    const iso = date && `${date[3]}-${date[2]}-${date[1]}`;
+    if (!iso || !Number.isFinite(Date.parse(iso)) || !new Date(iso).toISOString().startsWith(iso) || iso < "2027-01-01")
+      return fail("date","Введите дату с 01.01.2027 в формате ДД.ММ.ГГГГ.");
+    field("date").value = `${date[1]}.${date[2]}.${date[3]}`;
+    for (const key of ["leave","home"]) {
+      const time = /^([01]\d|2[0-3]):?([0-5]\d)$/.exec(value(key));
+      if (!time) return fail(key,"Введите время от 00:00 до 23:59.");
+      field(key).value = `${time[1]}:${time[2]}`;
+    }
+    if (value("leave") >= value("home")) return fail("home","Вернуться нужно позже выезда.");
+    quick = action === "quick";
+  }
+  if (step === 1) {
+    if (!/^[1-9]\d*$/.test(value("adults"))) return fail("adults","Нужен хотя бы один взрослый.");
+    if (value("ages") && value("ages").split(",").some(age => !/^(?:\d|1[0-7])$/.test(age.trim())))
+      return fail("ages","Укажите возраст каждого ребёнка от 0 до 17 лет.");
+  }
+  if (step === 2 && action === "skip") form.querySelectorAll("[name=interest]").forEach(box => box.checked = false);
+  if (step === 3) {
+    for (const key of ["minutes","radius","budget"]) {
+      if (key === "budget" && !value(key)) continue;
+      if (!/^[1-9]\d*$/.test(value(key)) || !Number.isSafeInteger(Number(value(key)))) return fail(key,"Введите целое положительное число.");
+      if (key === "minutes" && Number(value(key)) > 360) return fail(key,"Не больше 360 минут в одну сторону.");
+      if (key === "radius" && Number(value(key)) > 300) return fail(key,"Радиус до 300 км.");
+    }
+  }
+  if (step === 3 || quick) { noResults = false; renderResult(); show(4); }
+  else show(step+1);
+};
+</script>
+</html>

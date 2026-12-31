@@ -17,6 +17,9 @@
 .option { border-top: 1px solid var(--line); padding-bottom: 16px; }
 .rain { background: var(--cream); padding: 14px; border-radius: 12px; margin: 12px 0; }
 .rain ul { padding-left: 20px; line-height: 1.5; }
+.navigate { margin: 10px 0; background: var(--cream); border-radius: 12px; }
+.navigate summary, .navigate a { padding: 13px; min-height: 48px; cursor: pointer; font-weight: 650; }
+.navigate a { display: block; }
 .timeline { padding: 0; list-style: none; }
 .timeline li { display: grid; grid-template-columns: 55px 1fr; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .timeline time { font-weight: 750; color: var(--focus); }

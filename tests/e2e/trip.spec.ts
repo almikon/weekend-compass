@@ -89,6 +89,25 @@ test("opens an indoor backup from a rainy walk and returns to the results", asyn
   await expect(page.getByRole("heading", { name: "Куда поедем?" })).toBeFocused();
 });
 
+test("selects the new estate with its verified parking tariff", async ({ page }) => {
+  await enter(page);
+  const catalog = await loadCatalog("catalog");
+  catalog.destinations = catalog.destinations.filter(g => g.slug === "arkhangelskoe");
+  await page.route("**/api/trip", async route => {
+    const input = route.request().postDataJSON();
+    const result = await planTrips({ ...input, date: "2027-01-03" }, catalog, {
+      estimate: async from => from.latitude === input.origin.latitude
+        ? { durationMinutes: 31, distanceKm: 26.3, source: "routing-provider" }
+        : { durationMinutes: 29, distanceKm: 25.2, source: "routing-provider" },
+    }, async () => null);
+    await route.fulfill({ json: result });
+  });
+  await page.getByRole("button", { name: "Найти для одного" }).click();
+  await page.getByRole("button", { name: "Выбрать: Архангельское" }).click();
+  await expect(page.getByText("13:44", { exact: true })).toBeVisible();
+  await expect(page.getByText("500 ₽", { exact: true })).toBeVisible();
+});
+
 test("orders a walking stop after the main visit on the timeline and map", async ({ page }) => {
   await enter(page, true);
   await page.getByRole("button", { name: "Найти для одного" }).click();

@@ -6,7 +6,7 @@ import { publicationDraft, publish, readPublication, revokePublication } from ".
 
 it("restricts publication to verified text, a valid draft, and separate read and revoke keys", async () => {
   const cache = new MemoryCache();
-  const group = (await loadCatalog("catalog")).destinations[0];
+  const group = (await loadCatalog("catalog")).destinations.find(g => g.slug === "kolomna")!;
   const route = { distanceKm: 100, durationMinutes: 90, source: "routing-provider" as const,
     geometry: [{ latitude: 55.77, longitude: 37.66 }] };
   const date = "2027-01-03";

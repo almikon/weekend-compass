@@ -110,9 +110,10 @@ integration("PostgreSQL repositories", () => {
     expect(updated[0].data).toEqual(catalog);
   });
 
-  it("upgrades and rolls back the six-place snapshot without losing the previous format", async () => {
+  it("upgrades and rolls back the catalog snapshot without losing the previous format", async () => {
     const current = await loadCatalog("catalog");
     const previous = structuredClone(current);
+    previous.destinations = previous.destinations.filter(g => ["kolomna", "zvenigorod", "prioksko-terrasny"].includes(g.slug));
     for (const group of previous.destinations) for (const place of group.places) delete place.setting;
     const original = await importCatalog(db, previous);
     const next = await importCatalog(db, current);

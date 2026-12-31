@@ -6,9 +6,11 @@ import { historicalDataLabel } from "@/lib/saved-trips";
 import { trackClientEvent } from "@/lib/client-analytics";
 import { trackAccountFunnel } from "@/lib/account-funnel";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { runRepeatedSearch } from "@/lib/repeat-search";
 
 export default function SavedPage() {
+  const router = useRouter();
   const [favorites, setFavorites] = useState<FavoriteItem[]>([]);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -19,14 +21,14 @@ export default function SavedPage() {
     setLoading(true); setError("");
     try {
       const [favoriteResponse, historyResponse] = await Promise.all([fetch("/api/favorites", { cache: "no-store" }), fetch("/api/history?limit=10", { cache: "no-store" })]);
-      if (favoriteResponse.status === 401 || historyResponse.status === 401) { window.location.assign("/auth?next=/saved"); return; }
+      if (favoriteResponse.status === 401 || historyResponse.status === 401) { router.replace("/auth?next=/saved"); return; }
       if (!favoriteResponse.ok || !historyResponse.ok) throw new Error();
       const favoriteData = await favoriteResponse.json() as { items: FavoriteItem[] };
       const historyData = await historyResponse.json() as { items: HistoryItem[]; nextCursor: string | null };
       setFavorites(favoriteData.items); setHistory(historyData.items); setCursor(historyData.nextCursor);
     } catch { setError("Не удалось загрузить сохранённые поездки. Попробуйте ещё раз."); }
     finally { setLoading(false); }
-  }, []);
+  }, [router]);
   useEffect(() => { queueMicrotask(() => void load()); }, [load]);
 
   async function removeFavorite(item: FavoriteItem) {
@@ -67,6 +69,7 @@ export default function SavedPage() {
       sessionStorage.setItem("weekend-compass.repeated-search", JSON.stringify(result));
       trackClientEvent({ eventName: "search_repeated", searchId: result.request.searchId });
       trackAccountFunnel("first_repeated_search", true);
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- The home page consumes the sessionStorage result only on mount.
       window.location.assign("/?repeated=1");
     } catch { setError("Не удалось повторить поиск со свежими данными."); setBusy(""); }
   }

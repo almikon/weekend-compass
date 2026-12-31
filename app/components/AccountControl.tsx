@@ -33,6 +33,7 @@ export function AccountControl() {
 
   async function signOut() {
     const response = await fetch("/api/auth/sign-out", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Drop all in-memory account state, including when already on the home page.
     if (response.ok) window.location.assign("/");
     else setError("Не удалось выйти. Повторите попытку.");
   }

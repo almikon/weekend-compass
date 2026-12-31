@@ -106,6 +106,15 @@ test("legal links, consent withdrawal and geolocation disclosure work", async ({
   expect(await page.evaluate(() => (window as unknown as { geoCalls?: number }).geoCalls ?? 0)).toBe(1);
 });
 
+test("private pages return a guest to sign-in and keyboard navigation works", async ({ page }) => {
+  await page.route("**/api/favorites", route => route.fulfill({ status: 401 }));
+  await page.route("**/api/history?*", route => route.fulfill({ status: 401 }));
+  await page.goto("/saved");
+  await expect(page).toHaveURL(/\/auth\?next=\/saved$/);
+  await page.getByRole("link", { name: /Забыли пароль/ }).press("Enter");
+  await expect(page).toHaveURL(/\/auth\/forgot-password/);
+});
+
 test("auth page offers Google and email/password without unsafe redirect", async ({ page }) => {
   let payload: Record<string, unknown> | null = null;
   await page.route("**/api/auth/sign-in/email", async (route) => {

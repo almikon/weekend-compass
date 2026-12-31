@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { trackAccountFunnel } from "@/lib/account-funnel";
@@ -16,6 +17,7 @@ export function AuthPanel({ authConfigured, googleConfigured, passkeyEnabled, in
   oauthError: boolean;
 }) {
   const [mode, setMode] = useState<Mode>(initialMode);
+  const router = useRouter();
   const [busy, setBusy] = useState<"email" | "google" | "passkey" | "">("");
   const [error, setError] = useState(oauthError ? "Не удалось войти через Google. Попробуйте ещё раз." : "");
   const [showPassword, setShowPassword] = useState(false);
@@ -49,7 +51,7 @@ export function AuthPanel({ authConfigured, googleConfigured, passkeyEnabled, in
         const body = await response.json().catch(() => null) as { code?: string } | null;
         if (body?.code === "EMAIL_NOT_VERIFIED") {
           sessionStorage.setItem("weekend-compass.pending-email", email);
-          window.location.assign(`/auth/check-email?next=${encodeURIComponent(next)}`);
+          router.push(`/auth/check-email?next=${encodeURIComponent(next)}`);
           return;
         }
         setError(response.status === 503 ? "Авторизация пока не настроена." : mode === "signup" ? "Не удалось создать аккаунт. Проверьте данные или попробуйте войти." : "Неверная почта или пароль.");
@@ -58,13 +60,13 @@ export function AuthPanel({ authConfigured, googleConfigured, passkeyEnabled, in
       }
       const body = await response.json().catch(() => null) as { twoFactorRedirect?: boolean } | null;
       if (body?.twoFactorRedirect) {
-        window.location.assign(`/auth/2fa?next=${encodeURIComponent(next)}`);
+        router.push(`/auth/2fa?next=${encodeURIComponent(next)}`);
         return;
       }
       if (mode === "signup") {
         trackAccountFunnel("signup_completed", true);
         sessionStorage.setItem("weekend-compass.pending-email", email);
-        window.location.assign(`/auth/check-email?next=${encodeURIComponent(next)}`);
+        router.push(`/auth/check-email?next=${encodeURIComponent(next)}`);
       } else { trackAccountFunnel("first_login", true); window.location.assign(next); }
     } catch {
       setError("Не удалось связаться с сервером. Попробуйте ещё раз.");

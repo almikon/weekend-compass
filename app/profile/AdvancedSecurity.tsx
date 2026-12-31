@@ -1,4 +1,5 @@
 "use client";
+import { useRouter } from "next/navigation";
 /* eslint-disable @next/next/no-img-element -- QR is a local one-time data URL, not a network image. */
 
 import { useEffect, useState } from "react";
@@ -12,7 +13,8 @@ export function AdvancedSecurity({ passkeyEnabled, twoFactorAvailable, initialTw
   const [passkeys, setPasskeys] = useState<Passkey[]>([]); const [twoFactorEnabled, setTwoFactorEnabled] = useState(initialTwoFactorEnabled); const [setup, setSetup] = useState<Setup>(null); const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]); const [status, setStatus] = useState(""); const [busy, setBusy] = useState(false);
   async function refreshPasskeys() { try { setPasskeys(await authClient.listPasskeys()); } catch { setStatus("Не удалось загрузить ключи доступа."); } }
   useEffect(() => { queueMicrotask(() => void refreshPasskeys()); }, []);
-  function reauth() { window.location.assign("/auth/reauth?next=/profile%23advanced-security"); }
+  const router = useRouter();
+  function reauth() { router.push("/auth/reauth?next=/profile%23advanced-security"); }
   function handleError(error: unknown, fallback: string) { if (error instanceof Error && error.message === "REAUTH_REQUIRED") reauth(); else setStatus(fallback); }
   async function addPasskey() { const name = window.prompt("Название ключа или устройства", "Мой ключ доступа")?.trim(); if (!name) return; setBusy(true); try { await authClient.addPasskey(name.slice(0, 200)); await refreshPasskeys(); setStatus("Ключ доступа добавлен."); } catch (error) { handleError(error, "Не удалось добавить ключ: операция отменена или браузер не поддерживается."); } finally { setBusy(false); } }
   async function renamePasskey(passkey: Passkey) { const name = window.prompt("Новое название", passkey.name || "Ключ доступа")?.trim(); if (!name) return; setBusy(true); try { await authClient.renamePasskey(passkey.id, name.slice(0, 200)); await refreshPasskeys(); setStatus("Название обновлено."); } catch (error) { handleError(error, "Не удалось переименовать ключ."); } finally { setBusy(false); } }

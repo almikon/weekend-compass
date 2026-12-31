@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { trackClientEvent } from "@/lib/client-analytics";
 import { trackAccountFunnel } from "@/lib/account-funnel";
 
@@ -21,7 +22,6 @@ export function FavoriteButton({ searchId, destinationId }: { searchId: string; 
   }, [destinationId]);
 
   async function toggle() {
-    if (status === "guest") { window.location.assign("/?loginRequired=favorites"); return; }
     setStatus("saving");
     try {
       const response = await fetch("/api/favorites", {
@@ -38,7 +38,8 @@ export function FavoriteButton({ searchId, destinationId }: { searchId: string; 
     } catch { setStatus("error"); }
   }
 
+  if (status === "guest") return <Link className="favorite-button" href="/auth">Войти, чтобы сохранить</Link>;
   return <button className="favorite-button" type="button" aria-pressed={saved} disabled={status === "loading" || status === "saving"} onClick={toggle}>
-    {status === "loading" ? "Проверяем…" : status === "saving" ? "Сохраняем…" : status === "guest" ? "Войти, чтобы сохранить" : status === "error" ? "Повторить сохранение" : saved ? "★ В избранном" : "☆ В избранное"}
+    {status === "loading" ? "Проверяем…" : status === "saving" ? "Сохраняем…" : status === "error" ? "Повторить сохранение" : saved ? "★ В избранном" : "☆ В избранное"}
   </button>;
 }

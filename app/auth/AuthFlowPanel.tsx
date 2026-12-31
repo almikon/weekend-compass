@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 const NEUTRAL_MESSAGE = "Если адрес подходит, письмо отправлено";
@@ -37,13 +38,14 @@ export function ForgotPasswordPanel({ next }: { next: string }) {
 }
 
 export function ResetPasswordPanel({ token, next, invalid }: { token: string; next: string; invalid: boolean }) {
+  const router = useRouter();
   const [busy, setBusy] = useState(false); const [error, setError] = useState(invalid ? "Ссылка недействительна или устарела." : "");
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); const form = new FormData(event.currentTarget); const password = String(form.get("password") || "");
     if (password !== String(form.get("confirmation") || "")) { setError("Пароли не совпадают."); return; }
     setBusy(true); setError("");
     const response = await fetch("/api/auth/reset-password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ newPassword: password, token }) }).catch(() => null);
-    if (response?.ok) window.location.assign(`/auth/reset-complete?next=${encodeURIComponent(next)}`); else { setError("Ссылка недействительна или устарела."); setBusy(false); }
+    if (response?.ok) router.replace(`/auth/reset-complete?next=${encodeURIComponent(next)}`); else { setError("Ссылка недействительна или устарела."); setBusy(false); }
   }
   return <AuthFlow title="Новый пароль">{!token || invalid ? <><p className="auth-alert" role="alert">{error}</p><Link href={`/auth/forgot-password?next=${encodeURIComponent(next)}`}>Запросить новую ссылку</Link></> : <form className="auth-form" aria-busy={busy} onSubmit={submit}><label>Новый пароль<input name="password" type="password" autoComplete="new-password" minLength={10} maxLength={128} required/></label><label>Повторите пароль<input name="confirmation" type="password" autoComplete="new-password" minLength={10} maxLength={128} required/></label>{error && <p className="auth-alert" role="alert">{error}</p>}<button className="auth-submit" disabled={busy}>{busy ? "Сохраняем…" : "Сохранить пароль"}</button></form>}</AuthFlow>;
 }

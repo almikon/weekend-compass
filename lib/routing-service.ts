@@ -44,6 +44,8 @@ function validateRoute(route: RouteEstimate): RouteEstimate {
   return {
     distanceKm: Math.round(route.distanceKm * 10) / 10,
     durationMinutes: Math.max(1, Math.round(route.durationMinutes)),
+    ...(route.tollRubles !== undefined && Number.isSafeInteger(route.tollRubles) && route.tollRubles >= 0
+      ? { tollRubles: route.tollRubles } : {}),
     source: "routing-provider",
     geometry: normalizeRouteGeometry(route.geometry),
   };

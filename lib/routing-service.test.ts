@@ -21,6 +21,7 @@ describe("routing service", () => {
         distanceKm: 121.34,
         durationMinutes: 129.6,
         source: "routing-provider",
+        tollRubles: 80,
         geometry: [origin, { latitude: candidate.latitude, longitude: candidate.longitude }],
       }),
     };
@@ -30,6 +31,7 @@ describe("routing service", () => {
       distanceKm: 121.3,
       durationMinutes: 130,
       source: "routing-provider",
+      tollRubles: 80,
       geometry: [origin, { latitude: candidate.latitude, longitude: candidate.longitude }],
     });
     await service.estimate(origin, candidate);

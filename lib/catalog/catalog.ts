@@ -32,7 +32,22 @@ export async function loadCatalog(root: string): Promise<Catalog> {
       photos: await json(root, `${dir}/photos.json`),
     });
   }
-  return catalogSchema.parse({ categories, destinations });
+  const result = catalogSchema.safeParse({ categories, destinations });
+  if (!result.success) {
+    // Keep the strict parser, but identify the record even when required metadata is missing.
+    for (const issue of result.error.issues) {
+      const [root, index, kind, item] = issue.path;
+      if (root !== "destinations" || typeof index !== "number") continue;
+      const group = destinations[index];
+      if (!group || (kind !== "places" && kind !== "photos")) continue;
+      const list = group[kind];
+      if (!Array.isArray(list) || typeof item !== "number") continue;
+      const id = list[item]?.id;
+      if (typeof id === "string" && /^[a-z0-9-]{1,100}$/.test(id)) issue.path[3] = id;
+    }
+    throw result.error;
+  }
+  return result.data;
 }
 
 export function digest(catalog: Catalog) {
@@ -64,24 +79,4 @@ export function stats({ categories, destinations }: Catalog) {
   };
 }
 
-export function audit(catalog: Catalog, now = Date.now()) {
-  const findings: { id: string; unknown: string[]; oldestCheckDays: number }[] = [];
-  function report(id: string, sources: { checkedOn: string }[], unknown: string[]) {
-    const oldest = Math.min(...sources.map(s => Date.parse(s.checkedOn)));
-    findings.push({ id, unknown, oldestCheckDays: Math.floor((now - oldest) / 86400000) });
-  }
-  for (const { destination, places, photos } of catalog.destinations) {
-    report(destination.id, destination.sources, photos.length ? [] : ["photos"]);
-    for (const place of places) {
-      const missing = Object.entries(place).filter(([, v]) => v === null).map(([k]) => k);
-      if (place.tariffs?.some(t => t.rubles === null)) missing.push("tariffs.rubles");
-      const check = place.visitCheck;
-      if (check && (!check.tariffs || check.tariffs.some(t => t.rubles === null))) {
-        missing.push("visitCheck.tariffs");
-      }
-      report(place.id, check ? [...place.sources, check.route.source] : place.sources, missing);
-    }
-    for (const photo of photos) report(photo.id, [photo.source], []);
-  }
-  return findings;
-}
+export { audit } from "./audit";

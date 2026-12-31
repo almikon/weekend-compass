@@ -6,7 +6,7 @@ import { planTrips, type TripInput } from "../../lib/trip/plan";
 test.use({ trace: "off" });
 test.setTimeout(90000);
 
-async function enter(page: Page) {
+async function enter(page: Page, walk = false) {
   await page.route("https://tiles.openfreemap.org/**", route => route.fulfill({
     json: { version: 8, sources: {}, layers: [{ id: "background", type: "background" }] },
   }));
@@ -18,6 +18,10 @@ async function enter(page: Page) {
   await page.route("**/api/trip", async route => {
     const input: TripInput = route.request().postDataJSON();
     place.schedule!.exceptions[input.date] = [{ open: "10:00", close: "16:00" }];
+    if (walk) catalog.destinations[0].places[1] = {
+      ...place, id: "scenic-stop", name: "Смотровая площадка", parking: null,
+      walkFrom: { placeId: place.id, minutes: 10, returnMinutes: 20 },
+    };
     const result = await planTrips(input, catalog, {
       estimate: async () => ({ durationMinutes: 45, distanceKm: 40, source: "routing-provider" }),
     }, async () => null);
@@ -35,6 +39,18 @@ async function choose(page: Page) {
   await page.getByRole("button", { name: "Найти для одного" }).press("Enter");
   await page.getByRole("button", { name: "Выбрать: Учебный парк" }).click();
 }
+
+test("orders a walking stop after the main visit on the timeline and map", async ({ page }) => {
+  await enter(page, true);
+  await page.getByRole("button", { name: "Найти для одного" }).click();
+  await page.getByRole("button", { name: "Выбрать: Учебный парк" }).click();
+  await expect(page.getByText("Пешком ≈ 10 мин и 15 мин в запасе")).toBeVisible();
+  await expect(page.getByText("2. Смотровая площадка · до 11:55")).toBeVisible();
+  if (await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2"))) {
+    await page.getByRole("button", { name: "Приблизить остановки" }).click();
+    await expect(page.getByRole("img", { name: "2. Смотровая площадка" })).toBeVisible({ timeout: 20000 });
+  }
+});
 
 test("guest selects a trip, sees map, costs and a timed return", async ({ page }) => {
   await choose(page);

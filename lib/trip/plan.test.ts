@@ -20,6 +20,44 @@ const fixture = async () => {
 };
 
 describe("guest day", () => {
+  it("uses only reachable walking links and shortens the day if any constraint fails", async () => {
+    const { group, place } = await fixture();
+    place.minimumAge = 0;
+    const second = structuredClone(place);
+    second.id = "second";
+    second.parking = null;
+    second.walkFrom = { placeId: place.id, minutes: 15, returnMinutes: 30 };
+    second.minimumAge = 7;
+    second.schedule!.exceptions[input.date] = [{ open: "12:00", close: "13:00" }];
+    group.places.push(second);
+    const run = (change: Partial<TripInput> = {}) => buildPlan({ ...input, ...change }, group, place, drive, back);
+    expect(run()?.stops.map(s => [s.start, s.end])).toEqual([["11:00", "11:45"], ["12:15", "13:00"]]);
+    expect(run()?.events.at(-1)?.[0]).toBe("16:50");
+    expect(run({ homeBy: "16:49" })?.stops).toHaveLength(1);
+    expect(run({ homeBy: "15:19" })).toBeUndefined();
+    expect(run({ party: { adults: 1, ages: [6], pet: false, older: false } })?.stops).toHaveLength(1);
+    second.bookingRequired = true;
+    expect(run()?.stops).toHaveLength(1);
+    second.bookingRequired = false;
+    second.schedule!.exceptions[input.date] = [];
+    expect(run()?.stops).toHaveLength(1);
+    expect(buildPlan(input, group, place, drive, { ...back, source: "estimate" })).toBeUndefined();
+  });
+
+  it("plans the three catalog walks only on their checked date and keeps partial admission costs", async () => {
+    const catalog = await loadCatalog("catalog");
+    for (const group of catalog.destinations) {
+      const place = group.places[0];
+      const plan = buildPlan(input, group, place, drive, back)!;
+      expect(plan.stops).toHaveLength(2);
+      expect(plan.stops[1].id).toBe(group.places[1].id);
+      if (group.slug === "prioksko-terrasny") {
+        expect(plan.cost.ticket).toBe(1100);
+        expect(plan.incompleteTickets).toBe(true);
+      }
+      expect(buildPlan({ ...input, date: "2027-01-04" }, group, place, drive, back)?.stops.length ?? 0).toBeLessThan(2);
+    }
+  });
   it("accepts unique catalog interests, prioritizes matches and keeps alternatives", async () => {
     const valid = { ...input, date: "2099-01-01" };
     for (const interests of [["missing"], ["nature", "nature"], [null]]) {

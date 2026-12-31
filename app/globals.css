@@ -163,6 +163,7 @@ nav { max-width: 1240px; margin: auto; display: flex; justify-content: space-bet
 .map-state { min-height: 100px; justify-content: flex-start; }
 .map-state .map-toggle { margin-left: auto; }
 .map-heading { align-items: end; margin-bottom: 14px; }
+.map-shell .secondary-button { min-height: 44px; margin: 0 0 12px; padding: 8px 14px; font-weight: 650; color: var(--ink); background: var(--soft); border: 1px solid var(--ink); border-radius: 12px; cursor: pointer; }
 .map-heading > p { max-width: 430px; font-size: 12px; text-align: right; }
 .destination-map { height: 430px; overflow: hidden; border-radius: 12px; background: #e8eee8; }
 .map-accessibility-note { font-size: 11px; }

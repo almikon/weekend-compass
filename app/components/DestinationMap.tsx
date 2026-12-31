@@ -42,6 +42,7 @@ export function DestinationMap({
   const markersRef = useRef<Marker[]>([]);
   const destinationElementsRef = useRef(new globalThis.Map<string, HTMLButtonElement>());
   const [loaded, setLoaded] = useState(false);
+  const [nearby, setNearby] = useState(false);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -95,7 +96,7 @@ export function DestinationMap({
       const element = document.createElement(onSelect ? "button" : "div");
       element.className = "destination-marker";
       const label = document.createElement("span");
-      label.textContent = String(index + 1);
+      label.textContent = !onSelect && destination.id === "parking" ? "P" : String(index + 1);
       element.append(label);
       if (onSelect && element instanceof HTMLButtonElement) {
         element.type = "button";
@@ -106,14 +107,18 @@ export function DestinationMap({
         element.setAttribute("role", "img");
         element.setAttribute("aria-label", destination.name);
       }
-      markersRef.current.push(new Marker({ element, anchor: "bottom" })
+      const samePoint = shown.filter(item => item.coordinates.latitude === destination.coordinates.latitude &&
+        item.coordinates.longitude === destination.coordinates.longitude);
+      const offset = (samePoint.indexOf(destination) - (samePoint.length - 1) / 2) * 36;
+      markersRef.current.push(new Marker({ element, anchor: "bottom", offset: [offset, 0] })
         .setLngLat([destination.coordinates.longitude, destination.coordinates.latitude])
         .addTo(map));
     });
 
-    const bounds = calculateMapBounds([origin, ...shown.map((item) => item.coordinates)]);
-    if (bounds) map.fitBounds([bounds.southWest, bounds.northEast], { padding: 54, maxZoom: 11, duration: 0 });
-  }, [destinations, loaded, onSelect, origin]);
+    const points = shown.map(item => item.coordinates);
+    const bounds = calculateMapBounds(nearby ? points : [origin, ...points]);
+    if (bounds) map.fitBounds([bounds.southWest, bounds.northEast], { padding: 54, maxZoom: nearby ? 17 : 11, duration: 0 });
+  }, [destinations, loaded, onSelect, origin, nearby]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -150,7 +155,10 @@ export function DestinationMap({
 
   return <section className="map-shell" aria-labelledby="map-comparison-title">
     <div className="map-heading">{onSelect ? <><div><div className="eyebrow">СРАВНЕНИЕ НА КАРТЕ</div><h3 id="map-comparison-title">Направления относительно старта</h3></div><p>Выберите маркер или карточку. Линия показывается только для реального маршрута OSRM.</p></> :
-      <><h3 id="map-comparison-title">Карта поездки</h3><p>1 — парковка, 2 — место посещения. {destinations[0]?.routeGeometry?.length ? "Линия — путь до парковки." : "Маршрут на карте недоступен."}</p></>}</div>
+      <><h3 id="map-comparison-title">Карта поездки</h3><p>P — парковка, номера — порядок посещения. {destinations.some(d => d.routeGeometry?.length) ? "Линия — путь до парковки." : "Маршрут на карте недоступен."}</p></>}</div>
+    {!onSelect && <button type="button" className="secondary-button" onClick={() => setNearby(v => !v)}>
+      {nearby ? "Весь маршрут" : "Приблизить остановки"}
+    </button>}
     <div ref={containerRef} className="destination-map" role="region" aria-label="Интерактивная карта исходной точки и рекомендованных направлений"/>
     <p className="map-accessibility-note">Для выхода из управления картой нажмите Tab.</p>
   </section>;

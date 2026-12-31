@@ -1,4 +1,5 @@
 import { z } from "zod";
+import categories from "../../catalog/categories.json";
 import type { Catalog } from "../catalog/schema";
 import { haversineKm } from "../geo";
 import type { Coordinates, RouteEstimate } from "../types";
@@ -16,6 +17,8 @@ const party = z.strictObject({
   pet: z.boolean(),
 }).refine(p => p.adults + p.ages.length <= 9);
 export const tripInput = z.strictObject({
+  interests: z.array(z.string().refine(id => categories.some(c => c.id === id)))
+    .max(categories.length).refine(ids => new Set(ids).size === ids.length).optional(),
   party: party.optional(),
   origin: z.strictObject({ latitude: z.number().min(55.1).max(56.2), longitude: z.number().min(36.8).max(38.4) }),
   date: z.iso.date().refine(d => d > moscowDay()),
@@ -93,6 +96,7 @@ export function buildPlan(input: TripInput, group: Group, place: Place, out: Rou
   const fuel = Math.ceil((out.distanceKm + back.distanceKm) * 8 / 100 * 65);
   return {
     id: place.id, name: group.destination.name, place: place.name,
+    matches: categories.filter(c => input.interests?.includes(c.id) && place.categoryIds.includes(c.id)).map(c => c.name),
     parking: place.parking, entrance: place.entrance, source: place.sources[0].url,
     notes: check?.notes, accessibility: place.accessibility, exertion: place.exertion,
     people, children: input.party?.ages.length ? place.children : null,
@@ -140,5 +144,5 @@ export async function planTrips(input: TripInput, catalog: Catalog, routing: Rou
   await Promise.all(plans.map(async plan => {
     plan.weather = await forecast(plan.entrance, input.date).catch(() => null);
   }));
-  return { plans: plans.sort((a, b) => a.out.durationMinutes - b.out.durationMinutes), unavailable };
+  return { plans: plans.sort((a, b) => b.matches.length - a.matches.length || a.out.durationMinutes - b.out.durationMinutes), unavailable };
 }

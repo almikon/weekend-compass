@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Fo
 import { loadOptionalMap } from "@/lib/map-comparison";
 import { displayDate, parseTime } from "@/lib/russian-date";
 import { RussianDate } from "../components/RussianDate";
+import categories from "../../catalog/categories.json";
 import type { Plan, TripInput } from "@/lib/trip/plan";
 import type { Coordinates } from "@/lib/types";
 import styles from "./trip.module.css";
@@ -81,7 +82,7 @@ function Program({ plan, origin }: { plan: Plan; origin: Coordinates }) {
   </>;
 }
 
-const steps = ["when", "party", "limits", "results", "program"] as const;
+const steps = ["when", "party", "interests", "limits", "results", "program"] as const;
 type Step = typeof steps[number];
 const defaults = { maxMinutes: 120, radiusKm: 200, lunchRubles: 800 };
 
@@ -139,6 +140,10 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
         return setMessage("Нужен хотя бы один взрослый. В одной машине — до 9 человек вместе с водителем.");
       if (list.some(age => !/^(?:\d|1[0-7])$/.test(age))) return setMessage("Укажите возраст каждого ребёнка от 0 до 17 лет через запятую.");
       setInput({ ...input, party: { adults: Number(adults), ages: list.map(Number), older, pet } });
+      return go("interests");
+    }
+    if (step === "interests") {
+      if ((event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "any") setInput({ ...input, interests: [] });
       return go("limits");
     }
     setBusy(true);
@@ -156,10 +161,11 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
     } catch { setMessage("Каталог или сервис поездок недоступен. Попробуйте ещё раз."); }
     finally { setBusy(false); }
   }
-  const title = { when: "Когда выезжаем?", party: "Кто едет?", limits: "Условия поездки", results: "Куда поедем?", program: selected?.name }[step];
+  const title = { when: "Когда выезжаем?", party: "Кто едет?", interests: "Что интересно?", limits: "Условия поездки", results: "Куда поедем?", program: selected?.name }[step];
   const path: readonly Step[] = quick && step !== "when" ? ["when", "results", "program"] : steps;
   const index = path.indexOf(step);
   const party = quick ? undefined : input.party;
+  const interests = quick ? [] : input.interests ?? [];
   return <>
     <div className="eyebrow">На машине · шаг {index + 1} из {path.length}</div>
     <progress max={path.length} value={index + 1} aria-label="Планирование поездки"/>
@@ -194,7 +200,17 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
           <p>Включите их в число взрослых. Покажем места с описанием доступности и нагрузки.</p>
           <label className={styles.check}><input type="checkbox" checked={pet} onChange={e => setPet(e.target.checked)}/>С питомцем</label>
           <button className={styles.primary}>Далее</button>
+        </> : step === "interests" ? <>
+          <p>Можно выбрать несколько. Сначала покажем места с наибольшим числом совпадений. «С детьми» не меняет состав компании.</p>
+          {categories.map(({ id, name }) => <label key={id} className={styles.check}>
+            <input type="checkbox" checked={interests.includes(id)} onChange={e => setInput({ ...input,
+              interests: e.target.checked ? [...interests, id] : interests.filter(key => key !== id),
+            })}/>{name}
+          </label>)}
+          <button className={styles.primary}>Далее</button>
+          <button className={styles.secondary} value="any">Не важно</button>
         </> : <>
+          <p>Интересы: {categories.filter(c => interests.includes(c.id)).map(c => c.name).join(", ") || "любые"}</p>
           <label>В пути туда, до (мин)<input type="number" required min="1" max="360" defaultValue={input.maxMinutes} onChange={e => setInput({ ...input, maxMinutes: e.target.valueAsNumber })}/></label>
           <label>Радиус поиска (км)<input type="number" required min="1" max="300" defaultValue={input.radiusKm} onChange={e => setInput({ ...input, radiusKm: e.target.valueAsNumber })}/></label>
           <label>На обед с человека (₽)<input type="number" required min="0" max="50000" defaultValue={input.lunchRubles} onChange={e => setInput({ ...input, lunchRubles: e.target.valueAsNumber })}/></label>
@@ -208,6 +224,7 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
       {plans.map(plan => <article key={plan.id} className={styles.option}>
         <h2>{plan.name}</h2>
         <p>{plan.place}</p>
+        {interests.length > 0 && <p>{plan.matches.length ? `По вашим интересам: ${plan.matches.join(", ")}` : "Другой вариант · без совпадений по интересам"}</p>}
         <p>{plan.out.durationMinutes} мин в пути · дома в {plan.events.at(-1)?.[0]}</p>
         <p>{plan.weather || "Прогноз пока недоступен"}</p>
         <p>Расходы ≈ {plan.cost.subtotal} ₽ · без {plan.cost.ticket === null && "билета, "}парковки и платных дорог</p>

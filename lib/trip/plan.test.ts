@@ -20,6 +20,21 @@ const fixture = async () => {
 };
 
 describe("guest day", () => {
+  it("accepts unique catalog interests, prioritizes matches and keeps alternatives", async () => {
+    const valid = { ...input, date: "2099-01-01" };
+    for (const interests of [["missing"], ["nature", "nature"], [null]]) {
+      expect(tripInput.safeParse({ ...valid, interests }).success).toBe(false);
+    }
+    const catalog = await loadCatalog("catalog");
+    const run = (interests: string[]) => planTrips({ ...input, interests }, catalog,
+      { estimate: async () => drive }, async () => null);
+    const all = await run([]);
+    const chosen = await run(["nature", "active"]);
+    expect(chosen.plans[0].matches).toEqual(["Природа", "Активный отдых"]);
+    expect(chosen.plans).toHaveLength(3);
+    expect(all.plans).toHaveLength(3);
+    expect(all.plans.every(p => !p.matches.length)).toBe(true);
+  });
   it("requires a driver, valid ages and explicit permission for each child and pet", async () => {
     const { group, place } = await fixture();
     const party = { adults: 2, ages: [3, 17], older: false, pet: false };

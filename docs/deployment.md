@@ -1,5 +1,9 @@
 # Deployment runbook
 
+**Фактический путь на 31.12.2026.** В [двух согласованных выпусках](current-state.md) образ `linux/amd64` собирали из Git локально, сверяли контрольную сумму архива и загружали на сервер. В проекте Compose `weekend-compass` (`compose.yaml`, затем `app.compose.yaml`) закреплён образ `weekend-compass:6e3c92b909e5`. Предыдущий — `weekend-compass:95bc41b`. Обновляли только `app`, сохранив PostgreSQL и Redis. Перед следующим выпуском заново сверить фактический образ и конфигурацию.
+
+Ниже описан путь через GitHub Actions. Для этих выпусков его не использовали. Сборка `deploy.yml` меняет общий тег `server-test` даже без развёртывания. Изоляция staging и проверка отката остаются в [#4](https://github.com/almikon/weekend-compass/issues/4). Для нового развёртывания требуется отдельное согласование.
+
 CI запускает `quality`, `integration`, `browser`, `dependency-review`: Node 22.24.0, `npm ci`, lint/typecheck/unit/build, PostgreSQL 16 + Redis 7 integration, Playwright/axe. Диагностика Playwright загружается только при падении на 7 дней. Workflow имеет read-only default permissions, timeout и отменяет устаревшие CI runs.
 
 Deploy строит SBOM/provenance OCI image `ghcr.io/<repo>:<sha>`. Staging валидирует environment без печати значений, отдельно применяет `drizzle-kit migrate`, вызывает защищённый deployment webhook с immutable image и выполняет `/api/health/ready` smoke с реальными PostgreSQL/Redis probes. Production повторяет ту же последовательность только после manual dispatch и approval GitHub Environment.

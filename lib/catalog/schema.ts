@@ -54,6 +54,7 @@ const place = z.strictObject({
   categoryIds: z.array(id).min(1),
   entrance: point,
   parking: point.nullable(),
+  parkingRubles: z.int().nonnegative().optional(),
   walkFrom: z.strictObject({
     placeId: id,
     minutes: z.int().positive().max(180),

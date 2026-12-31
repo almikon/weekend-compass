@@ -20,6 +20,74 @@ const fixture = async () => {
 };
 
 describe("guest day", () => {
+  it("separates both inclusive 15% limits and preserves mandatory constraints", async () => {
+    const { catalog, place } = await fixture();
+    place.parkingRubles = 0;
+    place.tariffs = [{ minAge: 0, maxAge: null, rubles: 0 }];
+    const run = (durationMinutes: number, subtotal: number, change: Partial<TripInput> = {}) =>
+      planTrips({ ...input, budgetRubles: 5000, lunchRubles: subtotal - 1040, ...change }, catalog,
+        { estimate: async () => ({ ...drive, durationMinutes, tollRubles: 0 }) }, async () => null);
+    expect((await run(120, 5000)).plans[0]).toMatchObject({ balance: 0, extraMinutes: 0 });
+    for (const [time, amount] of [[138, 5000], [120, 5750], [138, 5750]]) {
+      const result = await run(time, amount);
+      expect(result.plans).toHaveLength(0);
+      expect(result.alternatives[0]).toMatchObject({ extraMinutes: time - 120, balance: 5000 - amount });
+    }
+    const empty = { plans: [], unverified: [], alternatives: [], unavailable: false };
+    expect(await run(139, 5000)).toEqual(empty);
+    expect(await run(120, 5751)).toEqual(empty);
+    expect(await run(138, 5750, { radiusKm: 1 })).toEqual(empty);
+    expect(await run(138, 5750, { homeBy: "14:00" })).toEqual(empty);
+    expect(await run(138, 5750, { party: { adults: 1, ages: [2], pet: false, older: false } })).toEqual(empty);
+    delete place.parkingRubles;
+    expect((await run(120, 5000)).unverified).toHaveLength(1);
+    place.schedule!.exceptions[input.date] = [];
+    expect(await run(138, 5750)).toEqual(empty);
+  });
+
+  it("breaks ties on known expenses after outbound duration", async () => {
+    const { catalog, group, place } = await fixture();
+    for (const [id, price] of [["expensive", 500], ["cheap", 100], ["slow", 0]] as const) {
+      catalog.destinations.push({ ...group, places: [{ ...place, id, parkingRubles: price }] });
+    }
+    catalog.destinations.shift();
+    const result = await planTrips(input, catalog, { estimate: async (_, candidate) =>
+      ({ ...drive, durationMinutes: candidate.id === "slow" ? 110 : 105 }) }, async () => null);
+    expect(result.plans.map(p => p.id)).toEqual(["cheap", "expensive", "slow"]);
+  });
+  it("caps the same verified walk by pace without dropping buffers, lunch or the return", async () => {
+    const { group, place } = await fixture();
+    place.durationMinutes = 20;
+    place.schedule!.exceptions[input.date] = [{ open: "09:00", close: "19:00" }];
+    for (let i = 1; i < 8; i++) {
+      group.places.push({ ...place, id: `walk-${i}`, parking: null,
+        walkFrom: { placeId: group.places.at(-1)!.id, minutes: 5, returnMinutes: 20 } });
+    }
+    for (const [pace, count, home] of [["relaxed", 3, "16:20"], [undefined, 5, "17:40"],
+      ["moderate", 5, "17:40"], ["active", 7, "19:00"]] as const) {
+      const plan = buildPlan({ ...input, pace }, group, place, drive, back)!;
+      expect(plan.stops).toHaveLength(count);
+      expect(plan.stops[1].start).toBe("11:40");
+      expect(plan.events.filter(([, label]) => label.startsWith("Обед"))).toHaveLength(1);
+      expect(plan.events.at(-1)?.[0]).toBe(home);
+      expect(plan.shortened).toBe(false);
+    }
+    expect(buildPlan({ ...input, pace: "active", homeBy: "16:20" }, group, place, drive, back)?.shortened).toBe(true);
+  });
+  it("counts shared fees once and retains known prices when a child fare is missing", async () => {
+    const { group, place } = await fixture();
+    place.minimumAge = 0;
+    place.parkingRubles = 100;
+    place.tariffs = [{ minAge: 18, maxAge: null, rubles: 300 }, { minAge: 0, maxAge: 5, rubles: 0 }];
+    const run = (ages: number[]) => buildPlan({ ...input, budgetRubles: 5000,
+      party: { adults: 2, ages, older: false, pet: false } }, group, place,
+      { ...drive, tollRubles: 60 }, { ...back, tollRubles: 0 })!;
+    expect(run([3, 5])).toMatchObject({ balance: 0, incomplete: false, cost: { subtotal: 5000 } });
+    expect(run([3, 8])).toMatchObject({ incomplete: true, cost: { ticket: 600, subtotal: 5000 } });
+    for (const budgetRubles of [0, -1, 1.5]) {
+      expect(tripInput.safeParse({ ...input, date: "2099-01-01", budgetRubles }).success).toBe(false);
+    }
+  });
   it("uses only reachable walking links and shortens the day if any constraint fails", async () => {
     const { group, place } = await fixture();
     place.minimumAge = 0;
@@ -121,7 +189,7 @@ describe("guest day", () => {
     expect(plan?.events.map(([time]) => time)).toEqual(["09:00", "10:45", "11:00", "11:45", "12:00", "13:00", "13:15", "15:20"]);
     expect(plan?.cost).toEqual({ ticket: null, lunch: 800, fuel: 1040, subtotal: 1840 });
     expect(buildPlan({ ...input, homeBy: "15:19" }, group, place, drive, back)).toBeUndefined();
-    expect(buildPlan({ ...input, maxMinutes: 104 }, group, place, drive, back)).toBeUndefined();
+    expect(buildPlan({ ...input, maxMinutes: 104 }, group, place, drive, back)?.extraMinutes).toBe(1);
   });
 
   it("does not schedule closed days, expired hours, short intervals or unconfirmed booking", async () => {
@@ -158,10 +226,10 @@ describe("guest day", () => {
     const { catalog } = await fixture();
     const forecast = vi.fn().mockRejectedValue(new Error());
     const routing = { estimate: vi.fn().mockResolvedValue(drive) };
-    expect(await planTrips({ ...input, radiusKm: 1 }, catalog, routing, forecast)).toEqual({ plans: [], unavailable: false });
+    expect(await planTrips({ ...input, radiusKm: 1 }, catalog, routing, forecast)).toEqual({ plans: [], unverified: [], alternatives: [], unavailable: false });
     expect(routing.estimate).not.toHaveBeenCalled();
     routing.estimate.mockResolvedValueOnce({ ...drive, source: "estimate" });
-    expect(await planTrips(input, catalog, routing, forecast)).toEqual({ plans: [], unavailable: true });
+    expect(await planTrips(input, catalog, routing, forecast)).toEqual({ plans: [], unverified: [], alternatives: [], unavailable: true });
     const result = await planTrips(input, catalog, routing, forecast);
     expect(result.plans[0].weather).toBeNull();
     expect(result.plans[0].id).toBe("demo-trail");

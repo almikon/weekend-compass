@@ -6,6 +6,7 @@ import { displayDate, parseTime } from "@/lib/russian-date";
 import { RussianDate } from "../components/RussianDate";
 import categories from "../../catalog/categories.json";
 import type { Plan, TripInput } from "@/lib/trip/plan";
+import { paces } from "@/lib/trip/pace";
 import type { Coordinates } from "@/lib/types";
 import styles from "./trip.module.css";
 
@@ -45,6 +46,24 @@ export function Invitation() {
   </form>;
 }
 
+function Pace({ plan }: { plan: Plan }) {
+  return <p>{plan.pace.label} темп · остановок: {plan.stops.length}.
+    {plan.shortened && ` Меньше обычных ${plan.pace.min}–${plan.pace.max}: для продолжения маршрута нет подходящих пеших остановок с учётом расписания и условий поездки.`}</p>;
+}
+
+function Budget({ plan }: { plan: Plan }) {
+  const { balance, incomplete } = plan;
+  return <>
+    {plan.extraMinutes > 0 && <p>Превышение времени в пути туда: {plan.extraMinutes} мин</p>}
+    {balance !== null && <p>{balance < 0 ? `Превышение бюджета: ${-balance} ₽` :
+      `Остаток по учтённым расходам: ${balance} ₽`}</p>}
+    {incomplete && <p>Смета неполная. Уточните: {[
+      plan.incompleteTickets && "билеты", plan.parkingRubles === null && "парковка",
+      plan.incompleteTolls && "платные дороги",
+    ].filter(Boolean).join(", ")}. {balance !== null && balance >= 0 && "Итог может превысить бюджет."}</p>}
+  </>;
+}
+
 function Program({ plan, origin }: { plan: Plan; origin: Coordinates }) {
   const [failed, setFailed] = useState(false);
   const [map, setMap] = useState<typeof import("../components/DestinationMap")>();
@@ -60,6 +79,7 @@ function Program({ plan, origin }: { plan: Plan; origin: Coordinates }) {
   }, []);
   const { cost } = plan;
   return <>
+    <Pace plan={plan}/>
     <p>{plan.weather || "Прогноз пока недоступен"} · {plan.out.durationMinutes} мин туда, {plan.back.durationMinutes} мин обратно без пробок</p>
     <ol className={styles.timeline}>{plan.events.map(([time, label]) =>
       <li key={`${time}-${label}`}><time>{time}</time><span>{label}</span></li>)}</ol>
@@ -67,17 +87,20 @@ function Program({ plan, origin }: { plan: Plan; origin: Coordinates }) {
     {plan.stops.map((stop, i) => <div key={stop.id}>
       <a href={stop.source} target="_blank" rel="noreferrer">{i + 1}. {stop.name} ↗</a>
       {stop.notes && <p>{stop.notes}</p>}
-      {stop.ticket === null && <p>Стоимость посещения уточните на месте.</p>}
+      {stop.missing > 0 && <p>Уточните стоимость входа для {stop.missing} чел.</p>}
     </div>)}
     {plan.children && <p>{plan.children}</p>}
     <h2>{plan.people === 1 ? "Расходы на одного" : `Расходы на всех · ${plan.people} чел.`}</h2>
     <dl className={styles.cost}>
-      <dt>{plan.incompleteTickets && cost.ticket !== null ? "Известные билеты" : "Вход"}</dt><dd>{cost.ticket === null ? "Уточнить" : `${cost.ticket} ₽`}</dd>
-      <dt>Топливо</dt><dd>≈ {cost.fuel} ₽</dd>
-      <dt>Обед</dt><dd>{cost.lunch} ₽</dd>
+      <dt>Билеты и экскурсии по известным тарифам</dt><dd>{cost.ticket === null ? "Уточнить" : `${cost.ticket} ₽`}</dd>
+      <dt>Обед · {cost.lunch / plan.people} ₽ × {plan.people}</dt><dd>{cost.lunch} ₽</dd>
+      <dt>Топливо на машину</dt><dd>≈ {cost.fuel} ₽</dd>
+      <dt>Общая парковка</dt><dd>{plan.parkingRubles === null ? "Нет цены" : `${plan.parkingRubles} ₽`}</dd>
+      <dt>Платные дороги</dt><dd>{plan.tollRubles === null ? "Нет цены" : `${plan.tollRubles} ₽`}</dd>
       <dt>Учтённые расходы</dt><dd>≈ {cost.subtotal} ₽</dd>
     </dl>
-    <p>В сумму не входят {plan.incompleteTickets && "билеты с неизвестной ценой, "}парковка и платные дороги. Расходы на топливо рассчитаны на оба пути при 8 л/100 км и 65 ₽/л.</p>
+    <Budget plan={plan}/>
+    <p>Топливо рассчитано на оба пути при 8 л/100 км и 65 ₽/л.</p>
     {failed ? <p role="status">Карта недоступна. Расписание и расходы можно посмотреть на этой странице.</p> :
       !map ? <p>Загружаем карту…</p> : <map.DestinationMap origin={origin} selectedId="parking" onError={onError} destinations={[
         ...plan.stops.map((stop, i) => ({ id: stop.id, name: `${i + 1}. ${stop.name}`, coordinates: stop.entrance, routingSource: plan.out.source })),
@@ -103,7 +126,7 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
   const [input, setInput] = useState<TripInput>({
     date: firstDay.toISOString().slice(0, 10), origin: moscow, leave: "09:00", homeBy: "20:00", ...defaults,
   });
-  const [plans, setPlans] = useState<Plan[]>([]);
+  const [groups, setGroups] = useState<{ label: string; plans: Plan[] }[]>([]);
   const [selected, setSelected] = useState<Plan>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -159,7 +182,11 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
       if (response.status === 429) return setMessage("Слишком много запросов. Попробуйте через минуту.");
       if (!response.ok) throw new Error();
       const result = await response.json();
-      setPlans(result.plans);
+      setGroups([
+        { label: "По вашим условиям", plans: result.plans },
+        { label: "Бюджет нужно уточнить", plans: result.unverified },
+        { label: "Превышение до 15% по известным данным", plans: result.alternatives },
+      ].filter(group => group.plans.length));
       if (result.unavailable) setMessage("Не удалось проверить часть маршрутов. Повторите поиск позже.");
       setStep("results");
     } catch { setMessage("Каталог или сервис поездок недоступен. Попробуйте ещё раз."); }
@@ -215,25 +242,42 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
           <button className={styles.secondary} value="any">Не важно</button>
         </> : <>
           <p>Интересы: {categories.filter(c => interests.includes(c.id)).map(c => c.name).join(", ") || "любые"}</p>
+          <fieldset>
+            <legend>Темп поездки · ориентир по числу остановок</legend>
+            {Object.entries(paces).map(([key, pace]) => <label key={key} className={styles.check}>
+              <input type="radio" name="pace" checked={(input.pace ?? "moderate") === key}
+                onChange={() => setInput({ ...input, pace: key as TripInput["pace"] })}/>
+              {pace.label} · {pace.min}–{pace.max}
+            </label>)}
+          </fieldset>
           <label>В пути туда, до (мин)<input type="number" required min="1" max="360" defaultValue={input.maxMinutes} onChange={e => setInput({ ...input, maxMinutes: e.target.valueAsNumber })}/></label>
           <label>Радиус поиска (км)<input type="number" required min="1" max="300" defaultValue={input.radiusKm} onChange={e => setInput({ ...input, radiusKm: e.target.valueAsNumber })}/></label>
           <label>На обед с человека (₽)<input type="number" required min="0" max="50000" defaultValue={input.lunchRubles} onChange={e => setInput({ ...input, lunchRubles: e.target.valueAsNumber })}/></label>
+          <label>Бюджет всей компании (₽)<input type="number" inputMode="numeric" min="1" max={Number.MAX_SAFE_INTEGER} placeholder="Без ограничения" defaultValue={input.budgetRubles}
+            onChange={e => setInput({ ...input, budgetRubles: e.target.value ? e.target.valueAsNumber : undefined })}/></label>
           <p>На обед оставим час. Между остановками учтём пеший переход и 15 минут в запасе. Дорогу обратно считаем отдельно.</p>
           <button className={styles.primary}>{busy ? "Подождите…" : "Найти поездки"}</button>
         </>}
       </fieldset>
     </form>}
     {step === "results" && <>
-      {!plans.length && !message && <p role="status">Нет подходящих направлений. {party?.pet ? "В каталоге нет подходящих мест с подтверждённым разрешением на посещение с питомцем." : "Проверьте состав компании, дату, радиус и время поездки."}</p>}
-      {plans.map(plan => <article key={plan.id} className={styles.option}>
-        <h2>{plan.name}</h2>
+      {!groups.length && !message && <p role="status">Нет подходящих направлений. Проверьте состав компании, дату, радиус, время и бюджет поездки.</p>}
+      {groups.length > 0 && <p>Сначала больше совпадений по интересам, затем короче дорога туда. При равенстве выше полная смета, затем меньшие расходы.</p>}
+      {!quick && <p>В пути туда до {input.maxMinutes} мин · {input.budgetRubles ? `бюджет ${input.budgetRubles} ₽` : "без ограничения бюджета"}</p>}
+      {groups.map(group => <section key={group.label}>
+        <h2>{group.label}</h2>
+        {group.plans.map(plan => <article key={plan.id} className={styles.option}>
+        <h3>{plan.name}</h3>
+        <Pace plan={plan}/>
         {plan.stops.map((stop, i) => <p key={stop.id}>{i + 1}. {stop.name}{stop.matches.length ? ` · ${stop.matches.join(", ")}` : ""}</p>)}
         {interests.length > 0 && <p>{plan.matches.length ? `По вашим интересам: ${plan.matches.join(", ")}` : "Другой вариант · без совпадений по интересам"}</p>}
         <p>{plan.out.durationMinutes} мин в пути · дома в {plan.events.at(-1)?.[0]}</p>
         <p>{plan.weather || "Прогноз пока недоступен"}</p>
-        <p>Расходы ≈ {plan.cost.subtotal} ₽ · без {plan.incompleteTickets && "билетов с неизвестной ценой, "}парковки и платных дорог</p>
+        <p>Учтённые расходы ≈ {plan.cost.subtotal} ₽</p>
+        <Budget plan={plan}/>
         <button className={styles.primary} onClick={() => { setSelected(plan); go("program"); }}>Выбрать: {plan.name}</button>
-      </article>)}
+        </article>)}
+      </section>)}
     </>}
     {step === "program" && selected && <Program plan={selected} origin={input.origin}/>}
     {step === "results" && !quick && <button className={styles.secondary} onClick={() => go("when")}>Изменить настройки</button>}

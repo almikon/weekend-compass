@@ -91,6 +91,35 @@ test("Russian dates, Monday-first calendar and 24-hour time work in an English b
   await expect(page.getByLabel("Дома до")).toHaveValue("21:05");
 });
 
+test("budget and pace survive editing while quick search resets both limits", async ({ page }) => {
+  await enter(page, true);
+  const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  await click("Настроить поездку");
+  await click("Далее");
+  await click("Не важно");
+  await expect(page.getByLabel(/Умеренный/)).toBeChecked();
+  await page.getByLabel(/Насыщенный/).check();
+  await page.getByLabel("Бюджет всей компании").fill("1100");
+  await page.getByLabel("В пути туда").fill("40");
+  await click("Найти поездки");
+  await expect(page.getByRole("heading", { name: /Превышение до 15%/ })).toBeVisible();
+  await expect(page.getByText(/Насыщенный темп · остановок: 2/)).toBeVisible();
+  await expect(page.getByText("Превышение бюджета: 116 ₽")).toBeVisible();
+  await expect(page.getByText("Превышение времени в пути туда: 5 мин")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await click("← Назад");
+  await expect(page.getByLabel(/Насыщенный/)).toBeChecked();
+  await expect(page.getByLabel("Бюджет всей компании")).toHaveValue("1100");
+  await page.getByLabel("Бюджет всей компании").fill("1500");
+  await page.getByLabel("В пути туда").fill("45");
+  await click("Найти поездки");
+  await expect(page.getByRole("heading", { name: "Бюджет нужно уточнить" })).toBeVisible();
+  await click("Изменить настройки");
+  await click("Найти для одного");
+  await expect(page.getByText(/Умеренный темп/)).toBeVisible();
+  await expect(page.getByText(/Остаток по учтённым/)).toHaveCount(0);
+});
+
 test("empty day can be edited and catalog failure is distinct", async ({ page }) => {
   await enter(page);
   await page.getByRole("button", { name: "Настроить поездку" }).click();

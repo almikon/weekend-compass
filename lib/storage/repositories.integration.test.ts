@@ -140,7 +140,7 @@ integration("PostgreSQL repositories", () => {
       expect(response.headers.get("cache-control")).toContain("no-store");
       expect((await response.json()).plans[0].id).toBe(place.id);
       expect(estimate).toHaveBeenCalledTimes(2);
-      expect(await (await query(1)).json()).toEqual({ plans: [], unavailable: false });
+      expect(await (await query(1)).json()).toEqual({ plans: [], alternatives: [], unverified: [], unavailable: false });
       await db.delete(schema.catalogSnapshot);
       expect((await query(100)).status).toBe(503);
     } finally {

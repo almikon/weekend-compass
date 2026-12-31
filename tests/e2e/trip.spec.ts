@@ -225,6 +225,16 @@ test("family draft survives quick search and invalid ages", async ({ page }) => 
   await expect(ages).toHaveValue("3, 8");
 });
 
+test("downloads the program as a local PDF", async ({ page }) => {
+  await choose(page);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Скачать программу в PDF" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^weekend-\d{4}-\d{2}-\d{2}\.pdf$/);
+  const bytes = await (await file.createReadStream()).toArray();
+  expect(Buffer.concat(bytes).subarray(0, 5).toString()).toBe("%PDF-");
+});
+
 test("@a11y guest program works without a map", async ({ page }) => {
   await page.addInitScript(() => { Object.defineProperty(HTMLCanvasElement.prototype, "getContext", { value: () => null, configurable: true }); });
   await choose(page);

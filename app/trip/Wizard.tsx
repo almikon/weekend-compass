@@ -10,6 +10,7 @@ import { paces } from "@/lib/trip/pace";
 import { navigationLinks } from "@/lib/trip/navigation";
 import type { Coordinates } from "@/lib/types";
 import styles from "./trip.module.css";
+import { Download } from "./Download";
 
 const moscow = { latitude: 55.764, longitude: 37.605 };
 const subscribe = () => () => {};
@@ -321,7 +322,10 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
         </article>)}
       </section>)}
     </>}
-    {step === "program" && selected && <Program key={selected.stops.map(s => s.id).join(",")} plan={selected} origin={input.origin} choose={choose}/>}
+    {step === "program" && selected && <>
+      <Download plan={selected} date={input.date}/>
+      <Program key={selected.stops.map(s => s.id).join(",")} plan={selected} origin={input.origin} choose={choose}/>
+    </>}
     {step === "results" && !quick && <button className={styles.secondary} onClick={() => go("when")}>Изменить настройки</button>}
     {index > 0 && <button className={styles.secondary} disabled={busy} onClick={() => go(path[index - 1])}>← Назад</button>}
   </>;

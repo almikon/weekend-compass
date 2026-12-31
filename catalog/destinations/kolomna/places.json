@@ -67,6 +67,7 @@
   },
   {
     "id": "kolomna-donskoy",
+    "walkFrom": { "placeId": "kolomna-local-history", "minutes": 15, "returnMinutes": 30 },
     "name": "Памятник Дмитрию Донскому у стены кремля",
     "categoryIds": ["history", "culture"],
     "sources": [

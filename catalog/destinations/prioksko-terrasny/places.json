@@ -45,6 +45,7 @@
   },
   {
     "id": "prioksko-terrasny-wooden-bison",
+    "walkFrom": { "placeId": "prioksko-terrasny-bison-trail", "minutes": 15, "returnMinutes": 30 },
     "petsAllowed": false,
     "name": "Деревянный зубр на площади Центральной усадьбы",
     "categoryIds": ["nature", "culture", "family"],

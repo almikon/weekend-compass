@@ -54,6 +54,11 @@ const place = z.strictObject({
   categoryIds: z.array(id).min(1),
   entrance: point,
   parking: point.nullable(),
+  walkFrom: z.strictObject({
+    placeId: id,
+    minutes: z.int().positive().max(180),
+    returnMinutes: z.int().positive().max(180),
+  }).optional(),
   schedule: schedule.nullable(),
   bookingRequired: z.boolean().nullable(),
   durationMinutes: z.int().positive().max(1440),
@@ -98,6 +103,9 @@ export const catalogSchema = z.strictObject({
     g.places.forEach((p, j) => {
       const path = [...base, "places", j];
       unique(places, p.id, [...path, "id"]);
+      if (p.walkFrom && (p.parking || !g.places.slice(0, j).some(prev => prev.id === p.walkFrom?.placeId && (prev.parking || prev.walkFrom)))) {
+        issue([...path, "walkFrom"], "Walk needs an earlier connected place and no separate parking");
+      }
       const seen = new Set<string>();
       p.categoryIds.forEach((key, k) => {
         const ref = [...path, "categoryIds", k];

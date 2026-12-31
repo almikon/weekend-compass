@@ -65,6 +65,7 @@
   },
   {
     "id": "zvenigorod-chekhov",
+    "walkFrom": { "placeId": "zvenigorod-manezh", "minutes": 15, "returnMinutes": 30 },
     "name": "Сквер у памятника А. П. Чехову",
     "categoryIds": ["history", "culture", "relax"],
     "sources": [

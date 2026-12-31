@@ -2,6 +2,7 @@
 
 import type { Activity, Transport } from "../../lib/types";
 import type { FormErrors } from "../../lib/search-ui";
+import { RussianDate } from "./RussianDate";
 
 interface Props {
   radiusKm: number;
@@ -31,8 +32,10 @@ export function TripSettings(props: Props) {
     <fieldset className="field date-field">
       <legend>Даты поездки</legend>
       <div className="date-grid">
-        <div><label htmlFor="start-date" className="sr-only">Дата начала</label><input id="start-date" type="date" value={props.dates[0]} min={props.minDate} max={props.maxDate} onChange={(event) => props.onDatesChange([event.target.value, props.dates[1]])} aria-invalid={Boolean(props.errors.startDate)} aria-describedby={props.errors.startDate ? "start-date-error" : undefined}/>{props.errors.startDate && <p id="start-date-error" className="field-error">{props.errors.startDate}</p>}</div>
-        <div><label htmlFor="end-date" className="sr-only">Дата окончания</label><input id="end-date" type="date" value={props.dates[1]} min={props.minDate} max={props.maxDate} onChange={(event) => props.onDatesChange([props.dates[0], event.target.value])} aria-invalid={Boolean(props.errors.endDate)} aria-describedby={props.errors.endDate ? "end-date-error" : undefined}/>{props.errors.endDate && <p id="end-date-error" className="field-error">{props.errors.endDate}</p>}</div>
+        <RussianDate compact label="Дата начала" value={props.dates[0]} min={props.minDate} max={props.maxDate}
+          onChange={date => props.onDatesChange([date, props.dates[1]])} error={props.errors.startDate}/>
+        <RussianDate compact label="Дата окончания" value={props.dates[1]} min={props.minDate} max={props.maxDate}
+          onChange={date => props.onDatesChange([props.dates[0], date])} error={props.errors.endDate}/>
       </div>
     </fieldset>
     <fieldset className="field activity-field">

@@ -1,4 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { chromium, expect, test, type Page } from "@playwright/test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { loadCatalog } from "../../lib/catalog/catalog";
 import { planTrips, type TripInput } from "../../lib/trip/plan";
@@ -86,7 +89,7 @@ test("opens only the selected parking or entrance in a browser without referrer"
   await choose(page);
   await context.route("https://2gis.ru/**", route => route.fulfill({ body: "map", contentType: "text/plain" }));
   for (const [i, lat, lon] of [[0, "55.68", "37.33"], [1, "55.67", "37.34"]] as const) {
-    const point = page.locator("details").nth(i);
+    const point = page.locator("details").filter({ hasText: "Google Maps" }).nth(i);
     await point.locator("summary").press("Enter");
     const links = point.getByRole("link");
     await expect(links).toHaveCount(3);
@@ -233,6 +236,38 @@ test("downloads the program as a local PDF", async ({ page }) => {
   expect(file.suggestedFilename()).toMatch(/^weekend-\d{4}-\d{2}-\d{2}\.pdf$/);
   const bytes = await (await file.createReadStream()).toArray();
   expect(Buffer.concat(bytes).subarray(0, 5).toString()).toBe("%PDF-");
+});
+
+test("reads and deletes an offline trip after restarting the browser", async ({ baseURL }, info) => {
+  test.skip(info.project.name !== "desktop-chromium", "One persistent Chromium profile");
+  const profile = await mkdtemp(join(tmpdir(), "wc-offline-"));
+  const launch = (offline: boolean) => chromium.launchPersistentContext(profile, {
+    baseURL, offline, serviceWorkers: "allow", viewport: { width: 320, height: 568 },
+  });
+  let context = await launch(false);
+  try {
+    const page = await context.newPage();
+    await choose(page);
+    await page.getByText("Просмотр без сети").click();
+    await page.getByRole("button", { name: "Сохранить на устройстве" }).click();
+    await expect(page.getByText(/Сохранено:/)).toBeVisible({ timeout: 25000 });
+    const stored = await page.evaluate(() => localStorage.getItem("wc:offline-trip:1"));
+    expect(stored).not.toMatch(/playwright-only|latitude|longitude|geometry|wc-trip|55\.764|37\.605/);
+    expect(await page.evaluate(async () => (await (await caches.open("wc-offline-reader-v1")).keys())
+      .map(r => new URL(r.url).pathname))).toEqual(["/trip/offline/view"]);
+    await context.close();
+    context = await launch(true);
+    const reader = await context.newPage();
+    await reader.goto("/trip/offline/view");
+    await expect(reader.getByText(/Учебный парк/)).toBeVisible();
+    await expect(reader.getByText(/Возвращение домой/)).toBeVisible();
+    await reader.getByRole("button", { name: "Удалить с устройства" }).click();
+    await reader.reload();
+    await expect(reader.getByText("Сохранённой поездки нет.")).toBeVisible();
+  } finally {
+    await context.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 5 });
+  }
 });
 
 test("@a11y guest program works without a map", async ({ page }) => {

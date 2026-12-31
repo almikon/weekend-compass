@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { paces } from "./pace";
 import categories from "../../catalog/categories.json";
 import type { Catalog } from "../catalog/schema";
 import { haversineKm } from "../geo";
@@ -27,6 +28,7 @@ export const tripInput = z.strictObject({
   radiusKm: z.int().min(1).max(300),
   lunchRubles: z.int().min(0).max(50000),
   budgetRubles: z.int().positive().optional(),
+  pace: z.enum(["relaxed", "moderate", "active"]).optional(),
 }).refine(r => r.leave < r.homeBy);
 
 export type TripInput = z.infer<typeof tripInput>;
@@ -95,7 +97,7 @@ function scheduleDay(input: TripInput, group: Group, first: Place, start: number
   const visits = [{ place: first, start, ...finish(first, start) }];
   if (visits[0].home > deadline) return;
   // Only follow verified pedestrian links from the same parking site.
-  while (visits.length < 7) {
+  while (visits.length < paces[input.pace ?? "moderate"].max) {
     const previous = visits[visits.length - 1];
     const choices = group.places.flatMap(place => {
       if (place.walkFrom?.placeId !== previous.place.id || !eligible(place, input.party)) return [];
@@ -141,7 +143,9 @@ export function buildPlan(input: TripInput, group: Group, place: Place, out: Rou
   const incompleteTickets = stops.some(stop => stop.missing > 0);
   const subtotal = fuel + lunchCost + (ticket ?? 0) + (parking ?? 0) + tolls;
   const balance = input.budgetRubles === undefined ? null : input.budgetRubles - subtotal;
+  const pace = paces[input.pace ?? "moderate"];
   return {
+    pace, shortened: visits.length < pace.min,
     id: place.id, name: group.destination.name, place: place.name,
     matches: matchNames(input, visits.map(v => v.place)), stops,
     incompleteTickets, incompleteTolls, parkingRubles: parking,

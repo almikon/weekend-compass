@@ -20,6 +20,25 @@ const fixture = async () => {
 };
 
 describe("guest day", () => {
+  it("caps the same verified walk by pace without dropping buffers, lunch or the return", async () => {
+    const { group, place } = await fixture();
+    place.durationMinutes = 20;
+    place.schedule!.exceptions[input.date] = [{ open: "09:00", close: "19:00" }];
+    for (let i = 1; i < 8; i++) {
+      group.places.push({ ...place, id: `walk-${i}`, parking: null,
+        walkFrom: { placeId: group.places.at(-1)!.id, minutes: 5, returnMinutes: 20 } });
+    }
+    for (const [pace, count, home] of [["relaxed", 3, "16:20"], [undefined, 5, "17:40"],
+      ["moderate", 5, "17:40"], ["active", 7, "19:00"]] as const) {
+      const plan = buildPlan({ ...input, pace }, group, place, drive, back)!;
+      expect(plan.stops).toHaveLength(count);
+      expect(plan.stops[1].start).toBe("11:40");
+      expect(plan.events.filter(([, label]) => label.startsWith("Обед"))).toHaveLength(1);
+      expect(plan.events.at(-1)?.[0]).toBe(home);
+      expect(plan.shortened).toBe(false);
+    }
+    expect(buildPlan({ ...input, pace: "active", homeBy: "16:20" }, group, place, drive, back)?.shortened).toBe(true);
+  });
   it("counts shared fees once and retains known prices when a child fare is missing", async () => {
     const { group, place } = await fixture();
     place.minimumAge = 0;

@@ -11,6 +11,7 @@ import { navigationLinks } from "@/lib/trip/navigation";
 import type { Coordinates } from "@/lib/types";
 import styles from "./trip.module.css";
 import { Download } from "./Download";
+import { Offline } from "./Offline";
 
 const moscow = { latitude: 55.764, longitude: 37.605 };
 const subscribe = () => () => {};
@@ -324,6 +325,7 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
     </>}
     {step === "program" && selected && <>
       <Download plan={selected} date={input.date}/>
+      <Offline key={`offline-${selected.stops.map(s => s.id).join(",")}`} plan={selected} date={input.date}/>
       <Program key={selected.stops.map(s => s.id).join(",")} plan={selected} origin={input.origin} choose={choose}/>
     </>}
     {step === "results" && !quick && <button className={styles.secondary} onClick={() => go("when")}>Изменить настройки</button>}

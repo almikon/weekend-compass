@@ -1,6 +1,8 @@
 [
   {
     "id": "prioksko-terrasny-bison-trail",
+    "minimumAge": 0,
+    "petsAllowed": false,
     "name": "Экологическая тропа «Дорога к зубрам»",
     "categoryIds": ["nature", "family", "active"],
     "sources": [
@@ -43,6 +45,7 @@
   },
   {
     "id": "prioksko-terrasny-wooden-bison",
+    "petsAllowed": false,
     "name": "Деревянный зубр на площади Центральной усадьбы",
     "categoryIds": ["nature", "culture", "family"],
     "sources": [

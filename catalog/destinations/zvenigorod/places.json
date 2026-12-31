@@ -1,6 +1,8 @@
 [
   {
     "id": "zvenigorod-manezh",
+    "minimumAge": 0,
+    "petsAllowed": false,
     "name": "Звенигородский манеж: «Звенигород. От земли до неба»",
     "categoryIds": ["history", "culture"],
     "sources": [

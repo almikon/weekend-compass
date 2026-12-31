@@ -61,6 +61,8 @@ const place = z.strictObject({
   weather: text.nullable(),
   tariffs: z.array(tariff).min(1).nullable(),
   children: text.nullable(),
+  minimumAge: z.int().min(0).max(18).optional(),
+  petsAllowed: z.boolean().optional(),
   pets: text.nullable(),
   accessibility: text.nullable(),
   exertion: text.nullable(),

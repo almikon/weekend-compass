@@ -64,7 +64,8 @@ function Program({ plan, origin }: { plan: Plan; origin: Coordinates }) {
       <li key={time}><time>{time}</time><span>{label}</span></li>)}</ol>
     <p>{plan.notes}</p><p>{plan.accessibility} {plan.exertion}</p>
     <a href={plan.source} target="_blank" rel="noreferrer">Проверить условия посещения ↗</a>
-    <h2>Расходы на одного</h2>
+    {plan.children && <p>{plan.children}</p>}
+    <h2>{plan.people === 1 ? "Расходы на одного" : `Расходы на всех · ${plan.people} чел.`}</h2>
     <dl className={styles.cost}>
       <dt>Вход</dt><dd>{cost.ticket === null ? "Уточнить" : `${cost.ticket} ₽`}</dd>
       <dt>Топливо</dt><dd>≈ {cost.fuel} ₽</dd>
@@ -80,13 +81,22 @@ function Program({ plan, origin }: { plan: Plan; origin: Coordinates }) {
   </>;
 }
 
+const steps = ["when", "party", "limits", "results", "program"] as const;
+type Step = typeof steps[number];
+const defaults = { maxMinutes: 120, radiusKm: 200, lunchRubles: 800 };
+
 export function Wizard({ tomorrow }: { tomorrow: string }) {
   const ready = useReady();
   const firstDay = new Date(tomorrow);
   firstDay.setUTCDate(firstDay.getUTCDate() + (6 - firstDay.getUTCDay()) % 7);
-  const [step, setStep] = useState(1);
+  const [step, setStep] = useState<Step>("when");
+  const [quick, setQuick] = useState(false);
+  const [adults, setAdults] = useState("1");
+  const [ages, setAges] = useState("");
+  const [older, setOlder] = useState(false);
+  const [pet, setPet] = useState(false);
   const [input, setInput] = useState<TripInput>({
-    date: firstDay.toISOString().slice(0, 10), origin: moscow, leave: "09:00", homeBy: "20:00", maxMinutes: 120, radiusKm: 200, lunchRubles: 800,
+    date: firstDay.toISOString().slice(0, 10), origin: moscow, leave: "09:00", homeBy: "20:00", ...defaults,
   });
   const [plans, setPlans] = useState<Plan[]>([]);
   const [selected, setSelected] = useState<Plan>();
@@ -94,7 +104,7 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
   const [message, setMessage] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, [step]);
-  function go(next: number) { setMessage(""); setStep(next); }
+  function go(next: Step) { setMessage(""); setStep(next); }
   function locate() {
     if (!navigator.geolocation) return setMessage("Геолокация недоступна. Можно выехать из центра Москвы.");
     setBusy(true);
@@ -109,7 +119,8 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (step === 1) {
+    let request = input;
+    if (step === "when") {
       if (!input.date) return setMessage("Введите существующую дату в формате ДД.ММ.ГГГГ.");
       if (input.date < tomorrow) return setMessage(`Выберите дату начиная с ${displayDate(tomorrow)}.`);
       const leave = parseTime(input.leave);
@@ -117,12 +128,23 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
       if (!leave || !homeBy) return setMessage("Введите время от 00:00 до 23:59.");
       if (leave >= homeBy) return setMessage("Время возвращения должно быть позже выезда.");
       setInput({ ...input, leave, homeBy });
-      return go(2);
+      const fast = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "quick";
+      setQuick(fast);
+      if (!fast) return go("party");
+      request = { origin: input.origin, date: input.date, leave, homeBy, ...defaults };
+    }
+    if (step === "party") {
+      const list = ages.trim() ? ages.split(",").map(age => age.trim()) : [];
+      if (!/^[1-9]$/.test(adults) || list.length + Number(adults) > 9)
+        return setMessage("Нужен хотя бы один взрослый. В одной машине — до 9 человек вместе с водителем.");
+      if (list.some(age => !/^(?:\d|1[0-7])$/.test(age))) return setMessage("Укажите возраст каждого ребёнка от 0 до 17 лет через запятую.");
+      setInput({ ...input, party: { adults: Number(adults), ages: list.map(Number), older, pet } });
+      return go("limits");
     }
     setBusy(true);
     setMessage("");
     try {
-      const response = await post("/api/trip", input);
+      const response = await post("/api/trip", request);
       if (response.status === 403) return window.location.reload();
       if (response.status === 400) return setMessage("Проверьте дату, ограничения и точку выезда в Москве.");
       if (response.status === 429) return setMessage("Слишком много запросов. Попробуйте через минуту.");
@@ -130,20 +152,24 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
       const result = await response.json();
       setPlans(result.plans);
       if (result.unavailable) setMessage("Не удалось проверить часть маршрутов. Повторите поиск позже.");
-      setStep(3);
+      setStep("results");
     } catch { setMessage("Каталог или сервис поездок недоступен. Попробуйте ещё раз."); }
     finally { setBusy(false); }
   }
-  const title = ["", "Когда выезжаем?", "Условия поездки", "Куда поедем?", selected?.name][step];
+  const title = { when: "Когда выезжаем?", party: "Кто едет?", limits: "Условия поездки", results: "Куда поедем?", program: selected?.name }[step];
+  const path: readonly Step[] = quick && step !== "when" ? ["when", "results", "program"] : steps;
+  const index = path.indexOf(step);
+  const party = quick ? undefined : input.party;
   return <>
-    <div className="eyebrow">На машине · один взрослый · шаг {step} из 4</div>
-    <progress max={4} value={step} aria-label="Планирование поездки"/>
+    <div className="eyebrow">На машине · шаг {index + 1} из {path.length}</div>
+    <progress max={path.length} value={index + 1} aria-label="Планирование поездки"/>
     <h1 ref={heading} tabIndex={-1}>{title}</h1>
-    {step > 1 && <p>{displayDate(input.date)} · {input.leave}–{input.homeBy} мск</p>}
-    {message && step !== 4 && <p role="alert">{message}</p>}
-    {step <= 2 && <form onSubmit={submit}>
-      <fieldset disabled={!ready || busy}>
-        {step === 1 ? <>
+    {step !== "when" && <p>{displayDate(input.date)} · {input.leave}–{input.homeBy} мск</p>}
+    {step !== "when" && step !== "party" && <p>{party ? `Взрослых: ${party.adults} · детей: ${party.ages.length}${party.older ? " · со старшими" : ""}${party.pet ? " · с питомцем" : ""}` : "Один взрослый"}</p>}
+    {message && <p role="alert">{message}</p>}
+    {step !== "results" && step !== "program" && <form onSubmit={submit}>
+      <fieldset key={step} disabled={!ready || busy}>
+        {step === "when" ? <>
           <p>Старт и возвращение: <strong>{input.origin === moscow ? "Москва, Тверской бульвар" : "моя геопозиция"}</strong>.</p>
           <p>Для расчёта дороги координаты передаются маршрутизатору. Точку не сохраняем в профиле.</p>
           {input.origin === moscow ? <button type="button" className={styles.secondary} onClick={locate}>Использовать геопозицию</button> :
@@ -157,29 +183,39 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
                 onBlur={() => setInput(prev => ({ ...prev, [field]: parseTime(prev[field]) || prev[field] }))}/>
             </label>)}
           </div>
+          <p>Для одного: до 120 минут в пути, радиус 200 км, 800 ₽ на обед.</p>
+          <button className={styles.primary} value="quick">{busy ? "Подождите…" : "Найти для одного"}</button>
+          <button className={styles.secondary} value="details">Настроить поездку</button>
+        </> : step === "party" ? <>
+          <label>Взрослые<input inputMode="numeric" value={adults} onChange={e => setAdults(e.target.value)}/></label>
+          <label>Возраст детей через запятую<input placeholder="Например, 3, 8" value={ages} onChange={e => setAges(e.target.value)}/></label>
+          <p>Если детей нет, оставьте поле пустым. До 9 человек вместе с водителем.</p>
+          <label className={styles.check}><input type="checkbox" checked={older} onChange={e => setOlder(e.target.checked)}/>Со старшими родственниками</label>
+          <p>Включите их в число взрослых. Покажем места с описанием доступности и нагрузки.</p>
+          <label className={styles.check}><input type="checkbox" checked={pet} onChange={e => setPet(e.target.checked)}/>С питомцем</label>
+          <button className={styles.primary}>Далее</button>
         </> : <>
           <label>В пути туда, до (мин)<input type="number" required min="1" max="360" defaultValue={input.maxMinutes} onChange={e => setInput({ ...input, maxMinutes: e.target.valueAsNumber })}/></label>
           <label>Радиус поиска (км)<input type="number" required min="1" max="300" defaultValue={input.radiusKm} onChange={e => setInput({ ...input, radiusKm: e.target.valueAsNumber })}/></label>
-          <label>На обед (₽)<input type="number" required min="0" max="50000" defaultValue={input.lunchRubles} onChange={e => setInput({ ...input, lunchRubles: e.target.valueAsNumber })}/></label>
+          <label>На обед с человека (₽)<input type="number" required min="0" max="50000" defaultValue={input.lunchRubles} onChange={e => setInput({ ...input, lunchRubles: e.target.valueAsNumber })}/></label>
           <p>Отведём час на обед и по 15 минут на переходы. Дорогу обратно считаем отдельно.</p>
+          <button className={styles.primary}>{busy ? "Подождите…" : "Найти поездки"}</button>
         </>}
-        <button className={styles.primary}>{busy ? "Подождите…" : step === 1 ? "Далее" : "Найти поездки"}</button>
       </fieldset>
     </form>}
-    {step === 3 && <>
-      {!plans.length && !message && <p role="status">Нет подходящих направлений. Измените дату, радиус или время поездки.</p>}
+    {step === "results" && <>
+      {!plans.length && !message && <p role="status">Нет подходящих направлений. {party?.pet ? "В каталоге нет подходящих мест с подтверждённым разрешением на посещение с питомцем." : "Проверьте состав компании, дату, радиус и время поездки."}</p>}
       {plans.map(plan => <article key={plan.id} className={styles.option}>
         <h2>{plan.name}</h2>
         <p>{plan.place}</p>
         <p>{plan.out.durationMinutes} мин в пути · дома в {plan.events.at(-1)?.[0]}</p>
         <p>{plan.weather || "Прогноз пока недоступен"}</p>
         <p>Расходы ≈ {plan.cost.subtotal} ₽ · без {plan.cost.ticket === null && "билета, "}парковки и платных дорог</p>
-        <button className={styles.primary} onClick={() => { setSelected(plan); go(4); }}>Выбрать: {plan.name}</button>
+        <button className={styles.primary} onClick={() => { setSelected(plan); go("program"); }}>Выбрать: {plan.name}</button>
       </article>)}
     </>}
-    {step === 4 && selected && <Program plan={selected} origin={input.origin}/>}
-    {step > 1 && <button className={styles.secondary} disabled={busy} onClick={() => {
-      if (step === 4) setStep(3); else go(step - 1);
-    }}>← Назад</button>}
+    {step === "program" && selected && <Program plan={selected} origin={input.origin}/>}
+    {step === "results" && !quick && <button className={styles.secondary} onClick={() => go("when")}>Изменить настройки</button>}
+    {index > 0 && <button className={styles.secondary} disabled={busy} onClick={() => go(path[index - 1])}>← Назад</button>}
   </>;
 }

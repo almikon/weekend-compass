@@ -20,6 +20,20 @@ const fixture = async () => {
 };
 
 describe("guest day", () => {
+  it("counts shared fees once and retains known prices when a child fare is missing", async () => {
+    const { group, place } = await fixture();
+    place.minimumAge = 0;
+    place.parkingRubles = 100;
+    place.tariffs = [{ minAge: 18, maxAge: null, rubles: 300 }, { minAge: 0, maxAge: 5, rubles: 0 }];
+    const run = (ages: number[]) => buildPlan({ ...input, budgetRubles: 5000,
+      party: { adults: 2, ages, older: false, pet: false } }, group, place,
+      { ...drive, tollRubles: 60 }, { ...back, tollRubles: 0 })!;
+    expect(run([3, 5])).toMatchObject({ balance: 0, incomplete: false, cost: { subtotal: 5000 } });
+    expect(run([3, 8])).toMatchObject({ incomplete: true, cost: { ticket: 600, subtotal: 5000 } });
+    for (const budgetRubles of [0, -1, 1.5]) {
+      expect(tripInput.safeParse({ ...input, date: "2099-01-01", budgetRubles }).success).toBe(false);
+    }
+  });
   it("uses only reachable walking links and shortens the day if any constraint fails", async () => {
     const { group, place } = await fixture();
     place.minimumAge = 0;

@@ -85,6 +85,7 @@ export interface AttractionResult {
 }
 
 export interface RouteEstimate {
+  tollRubles?: number;
   distanceKm: number;
   durationMinutes: number;
   source: "estimate" | "routing-provider";

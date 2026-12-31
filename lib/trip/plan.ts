@@ -26,6 +26,7 @@ export const tripInput = z.strictObject({
   maxMinutes: z.int().min(1).max(360),
   radiusKm: z.int().min(1).max(300),
   lunchRubles: z.int().min(0).max(50000),
+  budgetRubles: z.int().positive().optional(),
 }).refine(r => r.leave < r.homeBy);
 
 export type TripInput = z.infer<typeof tripInput>;
@@ -42,15 +43,12 @@ function admission(place: Place, input: TripInput) {
   const tariffs = place.visitCheck?.date === input.date ? place.visitCheck.tariffs : place.tariffs;
   const price = (age: number) => tariffs?.find(t =>
     t.minAge <= age && (t.maxAge === null || t.maxAge >= age))?.rubles;
-  const adult = price(18);
-  if (adult == null) return null;
-  let total = adult * (input.party?.adults ?? 1);
-  for (const age of input.party?.ages ?? []) {
-    const child = price(age);
-    if (child == null) return null;
-    total += child;
-  }
-  return total;
+  const prices = [...Array(input.party?.adults ?? 1).fill(18), ...input.party?.ages ?? []].map(price);
+  const known = prices.filter(p => p != null);
+  return {
+    ticket: known.length ? known.reduce((sum, p) => sum + p, 0) : null,
+    missing: prices.length - known.length,
+  };
 }
 const weekdays = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
 function minutes(value: string) {
@@ -128,7 +126,7 @@ export function buildPlan(input: TripInput, group: Group, place: Place, out: Rou
     id: p.id, name: p.name, entrance: p.entrance, source: p.sources[0].url,
     start: clock(at), end: clock(until), walkMinutes: p.walkFrom?.minutes,
     notes: p.walkFrom ? [p.season, p.exertion, p.weather].filter(Boolean).join(" ") : undefined,
-    ticket: admission(p, input), matches: matchNames(input, [p]),
+    ...admission(p, input), matches: matchNames(input, [p]),
   }));
 
   const check = place.visitCheck?.date === input.date ? place.visitCheck : undefined;
@@ -137,15 +135,24 @@ export function buildPlan(input: TripInput, group: Group, place: Place, out: Rou
   const people = (input.party?.adults ?? 1) + (input.party?.ages.length ?? 0);
   const lunchCost = people * input.lunchRubles;
   const fuel = Math.ceil((out.distanceKm + back.distanceKm) * 8 / 100 * 65);
+  const parking = place.parkingRubles ?? null;
+  const tolls = (out.tollRubles ?? 0) + (back.tollRubles ?? 0);
+  const incompleteTolls = out.tollRubles == null || back.tollRubles == null;
+  const incompleteTickets = stops.some(stop => stop.missing > 0);
+  const subtotal = fuel + lunchCost + (ticket ?? 0) + (parking ?? 0) + tolls;
+  const balance = input.budgetRubles === undefined ? null : input.budgetRubles - subtotal;
   return {
     id: place.id, name: group.destination.name, place: place.name,
     matches: matchNames(input, visits.map(v => v.place)), stops,
-    incompleteTickets: stops.some(stop => stop.ticket === null),
+    incompleteTickets, incompleteTolls, parkingRubles: parking,
+    tollRubles: out.tollRubles == null && back.tollRubles == null ? null : tolls,
+    incomplete: incompleteTickets || incompleteTolls || parking === null,
+    balance,
     parking: place.parking, entrance: place.entrance, source: place.sources[0].url,
     notes: check?.notes, accessibility: place.accessibility, exertion: place.exertion,
     people, children: input.party?.ages.length ? place.children : null,
     out, back, weather: null as string | null,
-    cost: { ticket, fuel, lunch: lunchCost, subtotal: fuel + lunchCost + (ticket ?? 0) },
+    cost: { ticket, fuel, lunch: lunchCost, subtotal },
     events: [
       [input.leave, "Выезд из Москвы"],
       [clock(arrival), "Парковка, переход и покупка билета"],

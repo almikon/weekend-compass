@@ -3,6 +3,7 @@ import Link from "next/link";
 import { inviteCookie, inviteExpiry } from "@/lib/trip/invite";
 import { moscowDay } from "@/lib/trip/plan";
 import { Invitation, Wizard } from "./Wizard";
+import { Sharing } from "./Sharing";
 import styles from "./trip.module.css";
 
 export const metadata = { title: "Поездка на день · Weekend Compass", robots: { index: false, follow: false } };
@@ -14,6 +15,7 @@ export default async function TripPage() {
     <header><Link className="brand" href="/"><span aria-hidden>↗</span> Weekend Compass</Link></header>
     <section className={styles.card}>
       {invited ? <Wizard tomorrow={tomorrow}/> : <Invitation/>}
+      <Sharing/>
     </section>
   </main>;
 }

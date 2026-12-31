@@ -189,7 +189,7 @@ export function buildPlan(input: TripInput, group: Group, place: Place, out: Rou
 
 type Schedule = NonNullable<ReturnType<typeof buildPlan>>;
 type Option = Schedule & ReturnType<typeof assessRain>;
-export type Plan = Option & { backup?: Option };
+export type Plan = Option & { backup?: Plan; draft?: string };
 const priority = { plans: 0, unverified: 1, alternatives: 2 };
 function compare(a: Option, b: Option, preferIndoors: boolean) {
   const rain = Number(!!a.warnings.length) - Number(!!b.warnings.length);

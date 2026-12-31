@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { loadOptionalMap } from "@/lib/map-comparison";
+import { displayDate, parseTime } from "@/lib/russian-date";
+import { RussianDate } from "../components/RussianDate";
 import type { Plan, TripInput } from "@/lib/trip/plan";
 import type { Coordinates } from "@/lib/types";
 import styles from "./trip.module.css";
@@ -62,15 +64,15 @@ function Program({ plan, origin }: { plan: Plan; origin: Coordinates }) {
       <li key={time}><time>{time}</time><span>{label}</span></li>)}</ol>
     <p>{plan.notes}</p><p>{plan.accessibility} {plan.exertion}</p>
     <a href={plan.source} target="_blank" rel="noreferrer">Проверить условия посещения ↗</a>
-    <h2>Смета на одного</h2>
+    <h2>Расходы на одного</h2>
     <dl className={styles.cost}>
       <dt>Вход</dt><dd>{cost.ticket === null ? "Уточнить" : `${cost.ticket} ₽`}</dd>
       <dt>Топливо</dt><dd>≈ {cost.fuel} ₽</dd>
       <dt>Обед</dt><dd>{cost.lunch} ₽</dd>
       <dt>Учтённые расходы</dt><dd>≈ {cost.subtotal} ₽</dd>
     </dl>
-    <p>Смета неполная. Уточните {cost.ticket === null && "входной билет, "}стоимость парковки и платных дорог. Топливо рассчитано на оба пути при 8 л/100 км и 65 ₽/л.</p>
-    {failed ? <p role="status">Карта недоступна. Расписание и смета сохранены на странице.</p> :
+    <p>В сумму не входят {cost.ticket === null && "входной билет, "}парковка и платные дороги. Расходы на топливо рассчитаны на оба пути при 8 л/100 км и 65 ₽/л.</p>
+    {failed ? <p role="status">Карта недоступна. Расписание и расходы можно посмотреть на этой странице.</p> :
       !map ? <p>Загружаем карту…</p> : <map.DestinationMap origin={origin} selectedId="parking" onError={onError} destinations={[
         { id: "parking", name: "Парковка", coordinates: plan.parking, routingSource: plan.out.source, routeGeometry: plan.out.geometry },
         { id: "place", name: plan.place, coordinates: plan.entrance, routingSource: plan.out.source },
@@ -107,8 +109,16 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (input.leave >= input.homeBy) return setMessage("Время возвращения должно быть позже выезда.");
-    if (step === 1) return go(2);
+    if (step === 1) {
+      if (!input.date) return setMessage("Введите существующую дату в формате ДД.ММ.ГГГГ.");
+      if (input.date < tomorrow) return setMessage(`Выберите дату начиная с ${displayDate(tomorrow)}.`);
+      const leave = parseTime(input.leave);
+      const homeBy = parseTime(input.homeBy);
+      if (!leave || !homeBy) return setMessage("Введите время от 00:00 до 23:59.");
+      if (leave >= homeBy) return setMessage("Время возвращения должно быть позже выезда.");
+      setInput({ ...input, leave, homeBy });
+      return go(2);
+    }
     setBusy(true);
     setMessage("");
     try {
@@ -129,7 +139,7 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
     <div className="eyebrow">На машине · один взрослый · шаг {step} из 4</div>
     <progress max={4} value={step} aria-label="Планирование поездки"/>
     <h1 ref={heading} tabIndex={-1}>{title}</h1>
-    {step > 1 && <p>{input.date.split("-").reverse().join(".")} · {input.leave}–{input.homeBy} мск</p>}
+    {step > 1 && <p>{displayDate(input.date)} · {input.leave}–{input.homeBy} мск</p>}
     {message && step !== 4 && <p role="alert">{message}</p>}
     {step <= 2 && <form onSubmit={submit}>
       <fieldset disabled={!ready || busy}>
@@ -138,10 +148,14 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
           <p>Для расчёта дороги координаты передаются маршрутизатору. Точку не сохраняем в профиле.</p>
           {input.origin === moscow ? <button type="button" className={styles.secondary} onClick={locate}>Использовать геопозицию</button> :
             <button type="button" className={styles.secondary} onClick={() => setInput({ ...input, origin: moscow })}>Выехать из центра Москвы</button>}
-          <label>Дата поездки<input required type="date" min={tomorrow} value={input.date} onChange={e => setInput({ ...input, date: e.target.value })}/></label>
+          <RussianDate label="Дата поездки" min={tomorrow} value={input.date} onChange={date => setInput({ ...input, date })}/>
+          <p>Время московское, 24-часовой формат.</p>
           <div className={styles.pair}>
-            <label>Выезд<input type="time" required value={input.leave} onChange={e => setInput({ ...input, leave: e.target.value })}/></label>
-            <label>Дома до<input type="time" required value={input.homeBy} onChange={e => setInput({ ...input, homeBy: e.target.value })}/></label>
+            {(["leave", "homeBy"] as const).map(field => <label key={field}>{field === "leave" ? "Выезд" : "Дома до"}
+              <input inputMode="numeric" placeholder="ЧЧ:ММ" value={input[field]} maxLength={5}
+                onChange={e => setInput({ ...input, [field]: e.target.value })}
+                onBlur={() => setInput(prev => ({ ...prev, [field]: parseTime(prev[field]) || prev[field] }))}/>
+            </label>)}
           </div>
         </> : <>
           <label>В пути туда, до (мин)<input type="number" required min="1" max="360" defaultValue={input.maxMinutes} onChange={e => setInput({ ...input, maxMinutes: e.target.valueAsNumber })}/></label>
@@ -159,7 +173,7 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
         <p>{plan.place}</p>
         <p>{plan.out.durationMinutes} мин в пути · дома в {plan.events.at(-1)?.[0]}</p>
         <p>{plan.weather || "Прогноз пока недоступен"}</p>
-        <p>Учтено ≈ {plan.cost.subtotal} ₽ · неполная смета{plan.cost.ticket === null && ", билет уточняется"}</p>
+        <p>Расходы ≈ {plan.cost.subtotal} ₽ · без {plan.cost.ticket === null && "билета, "}парковки и платных дорог</p>
         <button className={styles.primary} onClick={() => { setSelected(plan); go(4); }}>Выбрать: {plan.name}</button>
       </article>)}
     </>}

@@ -1,4 +1,5 @@
 import type { Activity, Destination, SearchRequest, SearchResponse, Transport } from "./types";
+import { displayDate } from "./russian-date";
 
 export const FORECAST_HORIZON_DAYS = 16;
 
@@ -36,10 +37,10 @@ export function validateSearchForm(values: SearchFormValues, now = new Date()): 
   if (values.radiusKm < 30 || values.radiusKm > 500) errors.radiusKm = "Радиус должен быть от 30 до 500 км.";
   if (values.maxTravelMinutes < 15 || values.maxTravelMinutes > 1440) errors.maxTravelMinutes = "Время в пути должно быть от 15 минут до 24 часов.";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || startDate < earliest || startDate > latest) {
-    errors.startDate = `Выберите дату от ${earliest} до ${latest}.`;
+    errors.startDate = `Выберите дату от ${displayDate(earliest)} до ${displayDate(latest)}.`;
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(endDate) || endDate < earliest || endDate > latest) {
-    errors.endDate = `Выберите дату от ${earliest} до ${latest}.`;
+    errors.endDate = `Выберите дату от ${displayDate(earliest)} до ${displayDate(latest)}.`;
   } else if (startDate && endDate < startDate) {
     errors.endDate = "Дата окончания должна быть не раньше даты начала.";
   } else if (startDate === endDate) {

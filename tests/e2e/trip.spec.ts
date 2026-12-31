@@ -25,7 +25,7 @@ async function enter(page: Page) {
   await page.goto("/trip");
   await page.getByLabel("Код приглашения").fill("playwright-only".repeat(3));
   await page.getByRole("button", { name: "Продолжить" }).click();
-  await expect(page.getByLabel("Дата поездки")).toBeVisible({ timeout: 30000 });
+  await expect(page.getByLabel("Дата поездки", { exact: true })).toBeVisible({ timeout: 30000 });
   await expect(page.getByRole("heading", { name: "Когда выезжаем?" })).toBeFocused();
 }
 
@@ -39,6 +39,7 @@ async function choose(page: Page) {
 
 test("guest selects a trip, sees map, costs and a timed return", async ({ page }) => {
   await choose(page);
+  await expect(page.getByRole("heading", { name: "Расходы на одного" })).toBeVisible();
   await expect(page.getByText("Возвращение домой")).toBeVisible();
   await expect(page.getByText("14:00")).toBeVisible();
   await expect(page.getByText("≈ 1216 ₽")).toBeVisible();
@@ -51,6 +52,28 @@ test("guest selects a trip, sees map, costs and a timed return", async ({ page }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByRole("button", { name: "← Назад" }).click();
   await expect(page.getByRole("heading", { name: "Куда поедем?" })).toBeFocused();
+});
+
+test("Russian dates, Monday-first calendar and 24-hour time work in an English browser", async ({ page }) => {
+  await enter(page);
+  const date = page.getByLabel("Дата поездки", { exact: true });
+  await expect(date).toHaveValue(/^\d{2}\.\d{2}\.\d{4}$/);
+  const original = await date.inputValue();
+  await page.getByRole("button", { name: "Открыть календарь" }).click();
+  const calendar = page.getByRole("dialog");
+  await expect(calendar.locator("span").first()).toHaveText("Пн");
+  await calendar.getByRole("button", { name: original }).click();
+  await date.fill("31.02.2032");
+  await page.getByRole("button", { name: "Далее" }).click();
+  await expect(page.getByText(/Введите существующую дату/)).toBeVisible();
+  await date.fill(original.replaceAll(".", ""));
+  await page.getByLabel("Выезд", { exact: true }).fill("0930");
+  await page.getByLabel("Дома до").fill("2105");
+  await page.getByRole("button", { name: "Далее" }).click();
+  await expect(page.getByText(`${original} · 09:30–21:05 мск`)).toBeVisible();
+  await page.getByRole("button", { name: "← Назад" }).click();
+  await expect(date).toHaveValue(original);
+  await expect(page.getByLabel("Дома до")).toHaveValue("21:05");
 });
 
 test("empty day can be edited and catalog failure is distinct", async ({ page }) => {

@@ -1,0 +1,6 @@
+{
+  "id": "arkhangelskoe",
+  "name": "Архангельское",
+  "kind": "Музей-заповедник",
+  "sources": [{ "url": "https://arhangelskoe.su/", "checkedOn": "2026-12-31" }]
+}

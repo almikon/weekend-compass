@@ -51,6 +51,20 @@ async function enter(page: Page, walk = false, rain = false) {
   await expect(page.getByRole("heading", { name: "Когда выезжаем?" })).toBeFocused();
 }
 
+test("missing, removed and expired invitations cannot open the wizard or plan via API", async ({ page, baseURL }) => {
+  for (const value of ["", "removed-test".repeat(3), "expired-test".repeat(3)]) {
+    await page.context().clearCookies();
+    if (value) await page.context().addCookies([{ name: "wc-trip", value, url: baseURL!, httpOnly: true }]);
+    await page.goto("/trip");
+    await expect(page.getByLabel("Код приглашения")).toBeVisible();
+    await expect(page.getByLabel("Дата поездки", { exact: true })).toHaveCount(0);
+    const response = await page.request.post("/api/trip", { headers: { origin: baseURL! }, data: {} });
+    expect(response.status()).toBe(403);
+    expect(new URL(page.url()).search).toBe("");
+    if (value) expect(await page.content()).not.toContain(value);
+  }
+});
+
 test("invitation form denies an invalid code and grants guest access without a URL token", async ({ page }) => {
   await page.goto("/trip");
   const field = page.getByLabel("Код приглашения");
@@ -61,6 +75,11 @@ test("invitation form denies an invalid code and grants guest access without a U
   await page.getByRole("button", { name: "Продолжить" }).click();
   await expect(page.getByLabel("Дата поездки", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/trip$/);
+  const cookie = (await page.context().cookies()).find(c => c.name === "wc-trip");
+  expect(cookie).toMatchObject({ httpOnly: true, sameSite: "Strict" });
+  expect(await page.evaluate(() => document.cookie)).not.toContain("wc-trip");
+  const response = await page.request.post("/api/trip", { headers: { origin: new URL(page.url()).origin }, data: {} });
+  expect(response.status()).toBe(400);
 });
 
 async function choose(page: Page) {
@@ -87,6 +106,25 @@ test("opens an indoor backup from a rainy walk and returns to the results", asyn
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await click("← Назад");
   await expect(page.getByRole("heading", { name: "Куда поедем?" })).toBeFocused();
+});
+
+test("selects the new estate with its verified parking tariff", async ({ page }) => {
+  await enter(page);
+  const catalog = await loadCatalog("catalog");
+  catalog.destinations = catalog.destinations.filter(g => g.slug === "arkhangelskoe");
+  await page.route("**/api/trip", async route => {
+    const input = route.request().postDataJSON();
+    const result = await planTrips({ ...input, date: "2027-01-03" }, catalog, {
+      estimate: async from => from.latitude === input.origin.latitude
+        ? { durationMinutes: 31, distanceKm: 26.3, source: "routing-provider" }
+        : { durationMinutes: 29, distanceKm: 25.2, source: "routing-provider" },
+    }, async () => null);
+    await route.fulfill({ json: result });
+  });
+  await page.getByRole("button", { name: "Найти для одного" }).click();
+  await page.getByRole("button", { name: "Выбрать: Архангельское" }).click();
+  await expect(page.getByText("13:44", { exact: true })).toBeVisible();
+  await expect(page.getByText("500 ₽", { exact: true })).toBeVisible();
 });
 
 test("orders a walking stop after the main visit on the timeline and map", async ({ page }) => {
@@ -315,6 +353,38 @@ test("shared view in a separate profile cannot plan and stops working after revo
     await viewer.reload();
     await expect(viewer.getByText(/отозвана или истекла/)).toBeVisible();
   } finally { await guest.close(); }
+});
+
+test("pilot analytics requires opt-in and withdrawal leaves the wizard usable", async ({ page }) => {
+  const calls: string[] = [];
+  await page.route("**/api/trip/metrics", route => {
+    const req = route.request();
+    const body = req.postDataJSON();
+    calls.push(req.method() === "DELETE" ? "delete" : body.stage);
+    if (req.method() === "POST") expect(Object.keys(body).sort()).toEqual(["consent", "stage"]);
+    return route.fulfill({ status: 204 });
+  });
+  await choose(page);
+  expect(calls).toEqual([]);
+  const back = () => page.getByRole("button", { name: "← Назад" }).click();
+  await back();
+  await back();
+  await page.getByText("Добровольная аналитика пилота").click();
+  await page.getByLabel("Разрешаю на время этой страницы").check();
+  const search = async () => {
+    await page.getByRole("button", { name: "Найти для одного" }).click();
+    await page.getByRole("button", { name: "Выбрать: Учебный парк" }).click();
+  };
+  await search();
+  await expect.poll(() => calls).toEqual(["started", "completed", "selected"]);
+  const revoke = page.getByRole("button", { name: "Отозвать согласие и удалить события" });
+  if (!await revoke.isVisible()) await page.getByText("Добровольная аналитика пилота").click();
+  await revoke.click();
+  await expect(page.getByText("События удалены.")).toBeVisible();
+  await back();
+  await back();
+  await search();
+  expect(calls).toEqual(["started", "completed", "selected", "delete"]);
 });
 
 test("@a11y guest program works without a map", async ({ page }) => {

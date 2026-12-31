@@ -173,7 +173,8 @@ describe("guest day", () => {
 
   it("plans the three catalog walks only on their checked date and keeps partial admission costs", async () => {
     const catalog = await loadCatalog("catalog");
-    for (const group of catalog.destinations) {
+    for (const slug of ["kolomna", "prioksko-terrasny", "zvenigorod"]) {
+      const group = catalog.destinations.find(g => g.slug === slug)!;
       const place = group.places[0];
       const plan = buildPlan(input, group, place, drive, back)!;
       expect(plan.stops).toHaveLength(2);
@@ -196,8 +197,8 @@ describe("guest day", () => {
     const all = await run([]);
     const chosen = await run(["nature", "active"]);
     expect(chosen.plans[0].matches).toEqual(["Природа", "Активный отдых"]);
-    expect(chosen.plans).toHaveLength(3);
-    expect(all.plans).toHaveLength(3);
+    expect(chosen.plans.map(p => p.id).sort()).toEqual(all.plans.map(p => p.id).sort());
+    expect(all.plans.map(p => p.id)).toEqual(expect.arrayContaining(["arkhangelskoe-park", "kolomna-local-history", "zvenigorod-manezh", "prioksko-terrasny-bison-trail"]));
     expect(all.plans.every(p => !p.matches.length)).toBe(true);
   });
   it("requires a driver, valid ages and explicit permission for each child and pet", async () => {

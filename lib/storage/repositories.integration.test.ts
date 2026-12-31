@@ -2,6 +2,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { POST as trip } from "../../app/api/trip/route";
 import { POST as share } from "../../app/api/trip/share/route";
+import { POST as recordPilot, DELETE as withdrawPilot } from "../../app/api/trip/metrics/route";
+import { getSharedCache } from "../cache/redis-cache";
+import { createHmac } from "node:crypto";
 import * as providers from "../providers";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
@@ -110,9 +113,10 @@ integration("PostgreSQL repositories", () => {
     expect(updated[0].data).toEqual(catalog);
   });
 
-  it("upgrades and rolls back the six-place snapshot without losing the previous format", async () => {
+  it("upgrades and rolls back the catalog snapshot without losing the previous format", async () => {
     const current = await loadCatalog("catalog");
     const previous = structuredClone(current);
+    previous.destinations = previous.destinations.filter(g => ["kolomna", "zvenigorod", "prioksko-terrasny"].includes(g.slug));
     for (const group of previous.destinations) for (const place of group.places) delete place.setting;
     const original = await importCatalog(db, previous);
     const next = await importCatalog(db, current);
@@ -126,6 +130,31 @@ integration("PostgreSQL repositories", () => {
   it("applies migrations to an empty PostgreSQL database", async () => {
     const result = await pool.query("select to_regclass('public.searches') as searches, to_regclass('public.analytics_events') as events");
     expect(result.rows[0]).toEqual({ searches: "searches", events: "analytics_events" });
+  });
+
+  it("keeps anonymous pilot milestones disabled until opt-in and deletes them on withdrawal", async () => {
+    const secret = randomUUID();
+    const code = randomUUID();
+    const key = `wc:pilot:v1:${createHmac("sha256", secret).update(code).digest("hex")}:started`;
+    const request = (consent: boolean, method = "POST") => new NextRequest("http://localhost/api/trip/metrics", {
+      method, headers: { "content-type": "application/json", cookie: `wc-trip=${code}` },
+      body: JSON.stringify({ consent, stage: "started" }),
+    });
+    try {
+      vi.stubEnv("PILOT_METRICS_ENABLED", "false");
+      vi.stubEnv("PILOT_METRICS_SECRET", secret);
+      vi.stubEnv("TRIP_INVITATIONS", `${createHash("sha256").update(code).digest("hex")}@2099-01-01`);
+      expect((await recordPilot(request(true))).status).toBe(404);
+      vi.stubEnv("PILOT_METRICS_ENABLED", "true");
+      expect((await recordPilot(request(false))).status).toBe(400);
+      expect(await getSharedCache().get(key)).toBeNull();
+      expect((await recordPilot(request(true))).status).toBe(204);
+      expect(await getSharedCache().get(key)).toBe("1");
+      expect((await withdrawPilot(request(false, "DELETE"))).status).toBe(204);
+      expect(await getSharedCache().get(key)).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("serves invited guests only from the imported catalog, including empty and unavailable states", async () => {

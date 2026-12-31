@@ -5,7 +5,7 @@ import type { Plan } from "@/lib/trip/plan";
 import { tripSummary } from "@/lib/trip/summary";
 import styles from "./trip.module.css";
 
-export function Download({ plan, date }: { plan: Plan; date: string }) {
+export function Download({ plan, date, onUse }: { plan: Plan; date: string; onUse: () => void }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   async function download() {
@@ -14,6 +14,7 @@ export function Download({ plan, date }: { plan: Plan; date: string }) {
     try {
       const { programPdf } = await import("@/lib/trip/pdf");
       await programPdf(tripSummary(plan, date)).download(`weekend-${date}.pdf`);
+      onUse();
     } catch { setFailed(true); }
     finally { setBusy(false); }
   }

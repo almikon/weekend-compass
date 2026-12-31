@@ -12,6 +12,7 @@ import type { Coordinates } from "@/lib/types";
 import styles from "./trip.module.css";
 import { Download } from "./Download";
 import { Sharing } from "./Sharing";
+import { usePilot } from "./usePilot";
 import { Offline } from "./Offline";
 
 const moscow = { latitude: 55.764, longitude: 37.605 };
@@ -86,15 +87,15 @@ function Rain({ plan, choose }: { plan: Plan; choose: (option: Plan) => void }) 
   </>;
 }
 
-function Navigate({ label, point }: { label: string; point: Coordinates }) {
+function Navigate({ label, point, onUse }: { label: string; point: Coordinates; onUse: () => void }) {
   return <details className={styles.navigate}>
     <summary>{label}</summary>
     {Object.entries(navigationLinks(point)).map(([name, href]) =>
-      <a key={name} href={href} target="_blank" rel="noopener noreferrer">{name} ↗</a>)}
+      <a key={name} href={href} onClick={onUse} target="_blank" rel="noopener noreferrer">{name} ↗</a>)}
   </details>;
 }
 
-function Program({ plan, origin, choose }: { plan: Plan; origin: Coordinates; choose: (option: Plan) => void }) {
+function Program({ plan, origin, choose, onUse }: { plan: Plan; origin: Coordinates; choose: (option: Plan) => void; onUse: () => void }) {
   const [failed, setFailed] = useState(false);
   const [map, setMap] = useState<typeof import("../components/DestinationMap")>();
   const onError = useCallback(() => setFailed(true), []);
@@ -117,9 +118,9 @@ function Program({ plan, origin, choose }: { plan: Plan; origin: Coordinates; ch
     <p>{plan.notes}</p><p>{plan.accessibility} {plan.exertion}</p>
     <h2>Открыть в навигаторе</h2>
     <p>Выберите точку и карту. Передаём только координаты выбранного места.</p>
-    <Navigate label="Общая парковка" point={plan.parking}/>
+    <Navigate label="Общая парковка" point={plan.parking} onUse={onUse}/>
     {plan.stops.map((stop, i) => <div key={stop.id}>
-      <Navigate label={`Вход ${i + 1} · ${stop.name}`} point={stop.entrance}/>
+      <Navigate label={`Вход ${i + 1} · ${stop.name}`} point={stop.entrance} onUse={onUse}/>
       <a href={stop.source} target="_blank" rel="noreferrer">{i + 1}. {stop.name} ↗</a>
       {stop.notes && <p>{stop.notes}</p>}
       {stop.missing > 0 && <p>Уточните стоимость входа для {stop.missing} чел.</p>}
@@ -148,7 +149,8 @@ const steps = ["when", "party", "interests", "limits", "results", "program"] as 
 type Step = typeof steps[number];
 const defaults = { maxMinutes: 120, radiusKm: 200, lunchRubles: 800 };
 
-export function Wizard({ tomorrow }: { tomorrow: string }) {
+export function Wizard({ tomorrow, pilot }: { tomorrow: string; pilot: boolean }) {
+  const metrics = usePilot();
   const ready = useReady();
   const firstDay = new Date(tomorrow);
   firstDay.setUTCDate(firstDay.getUTCDate() + (6 - firstDay.getUTCDay()) % 7);
@@ -169,6 +171,7 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
   useEffect(() => { heading.current?.focus(); }, [step]);
   function go(next: Step) { setMessage(""); setStep(next); }
   function choose(plan: Plan) {
+    metrics.record("selected");
     setSelected(plan);
     go("program");
     if (step === "program") heading.current?.focus();
@@ -198,6 +201,7 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
       setInput({ ...input, leave, homeBy });
       const fast = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "quick";
       setQuick(fast);
+      metrics.record("started");
       if (!fast) return go("party");
       request = { origin: input.origin, date: input.date, leave, homeBy, ...defaults };
     }
@@ -222,6 +226,7 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
       if (response.status === 429) return setMessage("Слишком много запросов. Попробуйте через минуту.");
       if (!response.ok) throw new Error();
       const result = await response.json();
+      metrics.record("completed");
       setGroups([
         { label: "По вашим условиям", plans: result.plans },
         { label: "Бюджет нужно уточнить", plans: result.unverified },
@@ -325,13 +330,21 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
       </section>)}
     </>}
     {step === "program" && selected && <>
-      <Download plan={selected} date={input.date}/>
+      <Download plan={selected} date={input.date} onUse={() => metrics.record("used")}/>
       {selected.draft && <Sharing draft={selected.draft}/>}
-      <Offline key={`offline-${selected.stops.map(s => s.id).join(",")}`} plan={selected} date={input.date}/>
-      <Program key={selected.stops.map(s => s.id).join(",")} plan={selected} origin={input.origin} choose={choose}/>
+      <Offline key={`offline-${selected.stops.map(s => s.id).join(",")}`} plan={selected} date={input.date} onUse={() => metrics.record("used")}/>
+      <Program key={selected.stops.map(s => s.id).join(",")} plan={selected} origin={input.origin} choose={choose} onUse={() => metrics.record("used")}/>
     </>}
     {step === "results" && !quick && <button className={styles.secondary} onClick={() => go("when")}>Изменить настройки</button>}
     {index > 0 && <button className={styles.secondary} disabled={busy} onClick={() => go(path[index - 1])}>← Назад</button>}
     {step === "when" && <Sharing/>}
+    {pilot && <details>
+      <summary>Добровольная аналитика пилота</summary>
+      <p>На 35 дней сохраним отметки о старте, выдаче, выборе и использовании программы под псевдонимом приглашения. Адреса и маршруты не записываем. Отказ не ограничивает поиск.</p>
+      <label className={styles.check}><input type="checkbox" checked={metrics.enabled}
+        onChange={e => metrics.consent(e.target.checked)}/>Разрешаю на время этой страницы</label>
+      <button className={styles.secondary} onClick={() => metrics.consent(false)}>Отозвать согласие и удалить события</button>
+      <p role="status">{metrics.notice}</p>
+    </details>}
   </>;
 }

@@ -1,0 +1,55 @@
+[
+  {
+    "id": "arkhangelskoe-park",
+    "name": "Парк усадьбы Архангельское · вход № 2",
+    "categoryIds": ["nature", "history", "scenic", "relax"],
+    "sources": [
+      { "url": "https://arhangelskoe.su/for_visitor/working_hours/", "checkedOn": "2026-12-31" },
+      { "url": "https://arhangelskoe.su/contacts/map/", "checkedOn": "2026-12-31" },
+      { "url": "https://arhangelskoe.su/for_visitor/", "checkedOn": "2026-12-31" },
+      { "url": "https://arhangelskoe.su/for_visitor/pravila/", "checkedOn": "2026-12-31" },
+      { "url": "https://arhangelskoe.su/for_visitor/information/", "checkedOn": "2026-12-31" },
+      { "url": "https://arhangelskoe.su/news/grafik-raboty-muzeya-v-novogodnie-prazdniki-2026-2027/", "checkedOn": "2026-12-31" }
+    ],
+    "entrance": { "latitude": 55.789203, "longitude": 37.289681 },
+    "parking": { "latitude": 55.789648, "longitude": 37.291952 },
+    "parkingRubles": 500,
+    "schedule": {
+      "validThrough": "2027-02-28",
+      "ticketOfficeLeadMinutes": 60,
+      "week": {
+        "mon": [{ "open": "10:00", "close": "20:00" }],
+        "tue": [{ "open": "10:00", "close": "20:00" }],
+        "wed": [{ "open": "10:00", "close": "20:00" }],
+        "thu": [{ "open": "10:00", "close": "20:00" }],
+        "fri": [{ "open": "10:00", "close": "20:00" }],
+        "sat": [{ "open": "10:00", "close": "20:00" }],
+        "sun": [{ "open": "10:00", "close": "20:00" }]
+      },
+      "exceptions": { "2027-01-01": [{ "open": "15:00", "close": "20:00" }] }
+    },
+    "bookingRequired": false,
+    "durationMinutes": 90,
+    "season": "Зимнее расписание.",
+    "setting": "outdoor",
+    "weather": "Прогулка под открытым небом.",
+    "tariffs": [{ "minAge": 18, "maxAge": null, "rubles": 300 }],
+    "children": "Уточните возрастные льготы в кассе.",
+    "minimumAge": 0,
+    "petsAllowed": false,
+    "pets": "С домашними животными вход запрещён.",
+    "accessibility": "На входе есть проход для колясок. В парке ведутся работы по благоустройству.",
+    "exertion": "Полтора часа пешком по парку без осмотра экспозиций. В дни мероприятий цена входа может измениться.",
+    "visitCheck": {
+      "date": "2027-01-03",
+      "route": {
+        "provider": "osrm",
+        "source": { "url": "https://router.project-osrm.org/route/v1/driving/37.605,55.764;37.291952,55.789648;37.605,55.764?overview=false", "checkedOn": "2026-12-31" },
+        "publicOrigin": { "latitude": 55.764, "longitude": 37.605 },
+        "outboundMinutes": 31, "returnMinutes": 29
+      },
+      "tariffs": [{ "minAge": 18, "maxAge": null, "rubles": 300 }],
+      "notes": "Парковка санатория у входа № 2. Для многодетных семей и некоторых других категорий есть льготы на парковку."
+    }
+  }
+]

@@ -1,4 +1,5 @@
 "use client";
+import { useRouter } from "next/navigation";
 
 import { useEffect, useState } from "react";
 import { DEFAULT_PROFILE_PREFERENCES, type ProfilePreferences } from "@/lib/profile";
@@ -7,7 +8,8 @@ export function ProfilePreferencesForm() {
   const [values, setValues] = useState(DEFAULT_PROFILE_PREFERENCES); const [saved, setSaved] = useState(DEFAULT_PROFILE_PREFERENCES);
   const [busy, setBusy] = useState(false); const [status, setStatus] = useState("Загрузка…");
   const dirty = JSON.stringify(values) !== JSON.stringify(saved);
-  useEffect(() => { fetch("/api/profile", { cache: "no-store" }).then(async (response) => { if (response.status === 401) { window.location.assign("/auth?next=/profile"); return null; } if (!response.ok) throw new Error(); return response.json(); }).then((data) => { if (data) { setValues(data.preferences); setSaved(data.preferences); setStatus(""); } }).catch(() => setStatus("Не удалось загрузить настройки.")); }, []);
+  const router = useRouter();
+  useEffect(() => { fetch("/api/profile", { cache: "no-store" }).then(async (response) => { if (response.status === 401) { router.replace("/auth?next=/profile"); return null; } if (!response.ok) throw new Error(); return response.json(); }).then((data) => { if (data) { setValues(data.preferences); setSaved(data.preferences); setStatus(""); } }).catch(() => setStatus("Не удалось загрузить настройки.")); }, [router]);
   useEffect(() => { const warn = (event: BeforeUnloadEvent) => { if (dirty) event.preventDefault(); }; window.addEventListener("beforeunload", warn); return () => window.removeEventListener("beforeunload", warn); }, [dirty]);
   function update<K extends keyof ProfilePreferences>(key: K, value: ProfilePreferences[K]) { setValues((current) => ({ ...current, [key]: value })); }
   async function save(event: React.FormEvent) { event.preventDefault(); if (busy) return; setBusy(true); setStatus(""); try { const response = await fetch("/api/profile", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) }); if (!response.ok) throw new Error(); const data = await response.json(); setValues(data.preferences); setSaved(data.preferences); setStatus("Настройки сохранены."); } catch { setStatus("Не удалось сохранить настройки. Введённые значения не потеряны."); } finally { setBusy(false); } }

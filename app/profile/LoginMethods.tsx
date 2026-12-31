@@ -1,4 +1,5 @@
 "use client";
+import { useRouter } from "next/navigation";
 
 import { useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
@@ -9,7 +10,8 @@ export function LoginMethods({ maskedEmail, googleConfigured }: { maskedEmail: s
   const [methods, setMethods] = useState<Method[]>([]); const [busy, setBusy] = useState(false); const [status, setStatus] = useState("");
   async function refresh() { try { setMethods(await authClient.listAccounts()); } catch { setStatus("Не удалось загрузить способы входа."); } }
   useEffect(() => { queueMicrotask(() => void refresh()); }, []);
-  function reauth() { window.location.assign("/auth/reauth?next=/profile%23security"); }
+  const router = useRouter();
+  function reauth() { router.push("/auth/reauth?next=/profile%23security"); }
   async function linkGoogle() { setBusy(true); setStatus(""); try { const response = await authClient.linkGoogle(); if (response.url) window.location.assign(response.url); else { await refresh(); setStatus("Google уже подключён."); } } catch (error) { if (error instanceof Error && error.message === "REAUTH_REQUIRED") reauth(); else setStatus("Не удалось подключить Google."); } finally { setBusy(false); } }
   async function unlink(method: Method) { if (!window.confirm("Отключить этот способ входа? Остальные способы останутся доступны.")) return; setBusy(true); try { await authClient.unlinkAccount(method.id); await refresh(); setStatus("Способ входа отключён."); } catch (error) { if (error instanceof Error && error.message === "REAUTH_REQUIRED") reauth(); else if (error instanceof Error && error.message === "LAST_LOGIN_METHOD") setStatus("Нельзя отключить последний способ входа."); else setStatus("Не удалось отключить способ входа."); } finally { setBusy(false); } }
   async function setPassword(event: React.FormEvent<HTMLFormElement>) { event.preventDefault(); const form = event.currentTarget; const data = new FormData(form); setBusy(true); const response = await fetch("/api/account/password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ newPassword: data.get("password"), confirmation: data.get("confirmation") }) }).catch(() => null); if (response?.status === 401) { reauth(); return; } if (response?.ok) { form.reset(); await refresh(); setStatus("Вход по паролю добавлен."); } else setStatus("Пароли не совпадают или не соответствуют требованиям."); setBusy(false); }

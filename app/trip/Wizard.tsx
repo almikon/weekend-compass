@@ -54,6 +54,7 @@ function Pace({ plan }: { plan: Plan }) {
 function Budget({ plan }: { plan: Plan }) {
   const { balance, incomplete } = plan;
   return <>
+    {plan.extraMinutes > 0 && <p>Превышение времени в пути туда: {plan.extraMinutes} мин</p>}
     {balance !== null && <p>{balance < 0 ? `Превышение бюджета: ${-balance} ₽` :
       `Остаток по учтённым расходам: ${balance} ₽`}</p>}
     {incomplete && <p>Смета неполная. Уточните: {[
@@ -125,7 +126,7 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
   const [input, setInput] = useState<TripInput>({
     date: firstDay.toISOString().slice(0, 10), origin: moscow, leave: "09:00", homeBy: "20:00", ...defaults,
   });
-  const [plans, setPlans] = useState<Plan[]>([]);
+  const [groups, setGroups] = useState<{ label: string; plans: Plan[] }[]>([]);
   const [selected, setSelected] = useState<Plan>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -181,7 +182,11 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
       if (response.status === 429) return setMessage("Слишком много запросов. Попробуйте через минуту.");
       if (!response.ok) throw new Error();
       const result = await response.json();
-      setPlans(result.plans);
+      setGroups([
+        { label: "По вашим условиям", plans: result.plans },
+        { label: "Бюджет нужно уточнить", plans: result.unverified },
+        { label: "Превышение до 15% по известным данным", plans: result.alternatives },
+      ].filter(group => group.plans.length));
       if (result.unavailable) setMessage("Не удалось проверить часть маршрутов. Повторите поиск позже.");
       setStep("results");
     } catch { setMessage("Каталог или сервис поездок недоступен. Попробуйте ещё раз."); }
@@ -256,9 +261,13 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
       </fieldset>
     </form>}
     {step === "results" && <>
-      {!plans.length && !message && <p role="status">Нет подходящих направлений. {party?.pet ? "В каталоге нет подходящих мест с подтверждённым разрешением на посещение с питомцем." : "Проверьте состав компании, дату, радиус и время поездки."}</p>}
-      {plans.map(plan => <article key={plan.id} className={styles.option}>
-        <h2>{plan.name}</h2>
+      {!groups.length && !message && <p role="status">Нет подходящих направлений. Проверьте состав компании, дату, радиус, время и бюджет поездки.</p>}
+      {groups.length > 0 && <p>Сначала больше совпадений по интересам, затем короче дорога туда. При равенстве выше полная смета, затем меньшие расходы.</p>}
+      {!quick && <p>В пути туда до {input.maxMinutes} мин · {input.budgetRubles ? `бюджет ${input.budgetRubles} ₽` : "без ограничения бюджета"}</p>}
+      {groups.map(group => <section key={group.label}>
+        <h2>{group.label}</h2>
+        {group.plans.map(plan => <article key={plan.id} className={styles.option}>
+        <h3>{plan.name}</h3>
         <Pace plan={plan}/>
         {plan.stops.map((stop, i) => <p key={stop.id}>{i + 1}. {stop.name}{stop.matches.length ? ` · ${stop.matches.join(", ")}` : ""}</p>)}
         {interests.length > 0 && <p>{plan.matches.length ? `По вашим интересам: ${plan.matches.join(", ")}` : "Другой вариант · без совпадений по интересам"}</p>}
@@ -267,7 +276,8 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
         <p>Учтённые расходы ≈ {plan.cost.subtotal} ₽</p>
         <Budget plan={plan}/>
         <button className={styles.primary} onClick={() => { setSelected(plan); go("program"); }}>Выбрать: {plan.name}</button>
-      </article>)}
+        </article>)}
+      </section>)}
     </>}
     {step === "program" && selected && <Program plan={selected} origin={input.origin}/>}
     {step === "results" && !quick && <button className={styles.secondary} onClick={() => go("when")}>Изменить настройки</button>}

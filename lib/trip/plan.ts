@@ -86,7 +86,7 @@ function matchNames(input: TripInput, places: Place[]) {
   return categories.filter(c => input.interests?.includes(c.id) && places.some(p => p.categoryIds.includes(c.id))).map(c => c.name);
 }
 
-function scheduleDay(input: TripInput, group: Group, first: Place, start: number, back: RouteEstimate) {
+function scheduleDay(input: TripInput, group: Group, first: Place, start: number, back: RouteEstimate, fixedCost: number) {
   const finish = (place: Place, at: number) => {
     const end = at + place.durationMinutes;
     const lunch = Math.max(12 * 60, end + 15);
@@ -96,6 +96,10 @@ function scheduleDay(input: TripInput, group: Group, first: Place, start: number
   const deadline = minutes(input.homeBy);
   const visits = [{ place: first, start, ...finish(first, start) }];
   if (visits[0].home > deadline) return;
+  let spent = fixedCost + (admission(first, input).ticket ?? 0);
+  const budget = input.budgetRubles ?? Infinity;
+  // Keep a feasible shorter program instead of exceeding the limit for an extra stop.
+  const ceiling = spent <= budget ? budget : budget * 115 / 100;
   // Only follow verified pedestrian links from the same parking site.
   while (visits.length < paces[input.pace ?? "moderate"].max) {
     const previous = visits[visits.length - 1];
@@ -105,11 +109,14 @@ function scheduleDay(input: TripInput, group: Group, first: Place, start: number
       if (at === undefined) return [];
       const timing = finish(place, at);
       if (timing.home > deadline) return [];
+      const price = admission(place, input).ticket ?? 0;
+      if (spent + price > ceiling) return [];
       const score = matchNames(input, [...visits.map(v => v.place), place]).length;
-      return [{ place, start: at, ...timing, score }];
+      return [{ place, start: at, ...timing, score, price }];
     });
     const next = choices.sort((a, b) => b.score - a.score || a.end - b.end)[0];
     if (!next) break;
+    spent += next.price;
     visits.push(next);
   }
   return visits;
@@ -117,11 +124,17 @@ function scheduleDay(input: TripInput, group: Group, first: Place, start: number
 
 export function buildPlan(input: TripInput, group: Group, place: Place, out: RouteEstimate, back: RouteEstimate) {
   if (out.source !== "routing-provider" || back.source !== "routing-provider") return;
-  if (!place.parking || !eligible(place, input.party) || out.durationMinutes > input.maxMinutes) return;
+  if (!place.parking || !eligible(place, input.party) || out.durationMinutes * 100 > input.maxMinutes * 115) return;
   const arrival = minutes(input.leave) + out.durationMinutes;
   const start = visitStart(place, input.date, arrival + 15);
   if (start === undefined) return;
-  const visits = scheduleDay(input, group, place, start, back);
+  const people = (input.party?.adults ?? 1) + (input.party?.ages.length ?? 0);
+  const lunchCost = people * input.lunchRubles;
+  const fuel = Math.ceil((out.distanceKm + back.distanceKm) * 8 / 100 * 65);
+  const parking = place.parkingRubles ?? null;
+  const tolls = (out.tollRubles ?? 0) + (back.tollRubles ?? 0);
+  const fixedCost = fuel + lunchCost + (parking ?? 0) + tolls;
+  const visits = scheduleDay(input, group, place, start, back, fixedCost);
   if (!visits) return;
   const { end, lunch, depart, home } = visits[visits.length - 1];
   const stops = visits.map(({ place: p, start: at, end: until }) => ({
@@ -134,15 +147,15 @@ export function buildPlan(input: TripInput, group: Group, place: Place, out: Rou
   const check = place.visitCheck?.date === input.date ? place.visitCheck : undefined;
   const ticket = stops.reduce<number | null>((sum, stop) =>
     stop.ticket === null ? sum : (sum ?? 0) + stop.ticket, null);
-  const people = (input.party?.adults ?? 1) + (input.party?.ages.length ?? 0);
-  const lunchCost = people * input.lunchRubles;
-  const fuel = Math.ceil((out.distanceKm + back.distanceKm) * 8 / 100 * 65);
-  const parking = place.parkingRubles ?? null;
-  const tolls = (out.tollRubles ?? 0) + (back.tollRubles ?? 0);
   const incompleteTolls = out.tollRubles == null || back.tollRubles == null;
   const incompleteTickets = stops.some(stop => stop.missing > 0);
-  const subtotal = fuel + lunchCost + (ticket ?? 0) + (parking ?? 0) + tolls;
+  const subtotal = fixedCost + (ticket ?? 0);
+  if (input.budgetRubles !== undefined && subtotal * 100 > input.budgetRubles * 115) return;
   const balance = input.budgetRubles === undefined ? null : input.budgetRubles - subtotal;
+  const extraMinutes = Math.max(0, out.durationMinutes - input.maxMinutes);
+  const incomplete = incompleteTickets || incompleteTolls || parking === null;
+  const section: keyof typeof priority = extraMinutes || (balance !== null && balance < 0) ? "alternatives" :
+    incomplete && balance !== null ? "unverified" : "plans";
   const pace = paces[input.pace ?? "moderate"];
   return {
     pace, shortened: visits.length < pace.min,
@@ -150,8 +163,7 @@ export function buildPlan(input: TripInput, group: Group, place: Place, out: Rou
     matches: matchNames(input, visits.map(v => v.place)), stops,
     incompleteTickets, incompleteTolls, parkingRubles: parking,
     tollRubles: out.tollRubles == null && back.tollRubles == null ? null : tolls,
-    incomplete: incompleteTickets || incompleteTolls || parking === null,
-    balance,
+    incomplete, balance, extraMinutes, section,
     parking: place.parking, entrance: place.entrance, source: place.sources[0].url,
     notes: check?.notes, accessibility: place.accessibility, exertion: place.exertion,
     people, children: input.party?.ages.length ? place.children : null,
@@ -174,11 +186,20 @@ export function buildPlan(input: TripInput, group: Group, place: Place, out: Rou
 }
 
 export type Plan = NonNullable<ReturnType<typeof buildPlan>>;
+const priority = { plans: 0, unverified: 1, alternatives: 2 };
+function compare(a: Plan, b: Plan) {
+  return priority[a.section] - priority[b.section] ||
+    b.matches.length - a.matches.length || a.out.durationMinutes - b.out.durationMinutes ||
+    Number(a.incomplete) - Number(b.incomplete) || a.cost.subtotal - b.cost.subtotal ||
+    a.name.localeCompare(b.name, "ru");
+}
+
 export async function planTrips(input: TripInput, catalog: Catalog, routing: RoutingProvider,
   forecast: (point: Coordinates, date: string) => Promise<string | null>) {
   const plans: Plan[] = [];
   let unavailable = false;
   for (const group of catalog.destinations) {
+    let best: Plan | undefined;
     for (const place of group.places) {
       if (!place.parking || !eligible(place, input.party) || visitStart(place, input.date, minutes(input.leave) + 15) === undefined) continue;
       const distanceKm = haversineKm(input.origin, place.parking);
@@ -193,14 +214,18 @@ export async function planTrips(input: TripInput, catalog: Catalog, routing: Rou
         continue;
       }
       const plan = buildPlan(input, group, place, out, back);
-      if (plan) {
-        plans.push(plan);
-        break;
-      }
+      if (plan && (!best || compare(plan, best) < 0)) best = plan;
     }
+    if (best) plans.push(best);
   }
   await Promise.all(plans.map(async plan => {
     plan.weather = await forecast(plan.entrance, input.date).catch(() => null);
   }));
-  return { plans: plans.sort((a, b) => b.matches.length - a.matches.length || a.out.durationMinutes - b.out.durationMinutes), unavailable };
+  plans.sort(compare);
+  return {
+    plans: plans.filter(p => p.section === "plans"),
+    unverified: plans.filter(p => p.section === "unverified"),
+    alternatives: plans.filter(p => p.section === "alternatives"),
+    unavailable,
+  };
 }

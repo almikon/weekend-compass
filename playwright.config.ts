@@ -19,7 +19,10 @@ export default defineConfig({
     timeout: 120_000,
     env: {
       NEXT_PUBLIC_APP_URL: "http://127.0.0.1:3100",
-      TRIP_INVITATIONS: `${createHash("sha256").update("playwright-only".repeat(3)).digest("hex")}@2099-01-01T00:00:00Z`,
+      TRIP_INVITATIONS: [
+        `${createHash("sha256").update("playwright-only".repeat(3)).digest("hex")}@2099-01-01T00:00:00Z`,
+        `${createHash("sha256").update("expired-test".repeat(3)).digest("hex")}@2020-01-01T00:00:00Z`,
+      ].join(","),
       DATABASE_URL: "postgresql://test:test@127.0.0.1:5432/weekend_compass_e2e",
       BETTER_AUTH_SECRET: "test-only-better-auth-secret-32-bytes",
       GOOGLE_CLIENT_ID: "test-google-client-id",

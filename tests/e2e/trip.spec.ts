@@ -51,6 +51,20 @@ async function enter(page: Page, walk = false, rain = false) {
   await expect(page.getByRole("heading", { name: "Когда выезжаем?" })).toBeFocused();
 }
 
+test("missing, removed and expired invitations cannot open the wizard or plan via API", async ({ page, baseURL }) => {
+  for (const value of ["", "removed-test".repeat(3), "expired-test".repeat(3)]) {
+    await page.context().clearCookies();
+    if (value) await page.context().addCookies([{ name: "wc-trip", value, url: baseURL!, httpOnly: true }]);
+    await page.goto("/trip");
+    await expect(page.getByLabel("Код приглашения")).toBeVisible();
+    await expect(page.getByLabel("Дата поездки", { exact: true })).toHaveCount(0);
+    const response = await page.request.post("/api/trip", { headers: { origin: baseURL! }, data: {} });
+    expect(response.status()).toBe(403);
+    expect(new URL(page.url()).search).toBe("");
+    if (value) expect(await page.content()).not.toContain(value);
+  }
+});
+
 test("invitation form denies an invalid code and grants guest access without a URL token", async ({ page }) => {
   await page.goto("/trip");
   const field = page.getByLabel("Код приглашения");
@@ -61,6 +75,11 @@ test("invitation form denies an invalid code and grants guest access without a U
   await page.getByRole("button", { name: "Продолжить" }).click();
   await expect(page.getByLabel("Дата поездки", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/trip$/);
+  const cookie = (await page.context().cookies()).find(c => c.name === "wc-trip");
+  expect(cookie).toMatchObject({ httpOnly: true, sameSite: "Strict" });
+  expect(await page.evaluate(() => document.cookie)).not.toContain("wc-trip");
+  const response = await page.request.post("/api/trip", { headers: { origin: new URL(page.url()).origin }, data: {} });
+  expect(response.status()).toBe(400);
 });
 
 async function choose(page: Page) {

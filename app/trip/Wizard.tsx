@@ -332,5 +332,6 @@ export function Wizard({ tomorrow }: { tomorrow: string }) {
     </>}
     {step === "results" && !quick && <button className={styles.secondary} onClick={() => go("when")}>Изменить настройки</button>}
     {index > 0 && <button className={styles.secondary} disabled={busy} onClick={() => go(path[index - 1])}>← Назад</button>}
+    {step === "when" && <Sharing/>}
   </>;
 }

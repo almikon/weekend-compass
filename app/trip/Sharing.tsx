@@ -22,9 +22,13 @@ export function Sharing({ draft }: { draft?: string }) {
     setBusy(true);
     setMessage("");
     try {
+      if (!target) {
+        const current = read();
+        localStorage.setItem(key, JSON.stringify(current));
+      }
       const response = await send(target ? { id: target.id, revoke: target.revoke } : { draft });
       if (!response.ok) return setMessage(response.status === 403 ? "Обновите поиск и проверьте приглашение." : "Сервис ссылок недоступен. Попробуйте позже.");
-      const updated = target ? links.filter(item => item.id !== target.id) : [await response.json(), ...links];
+      const updated = target ? read().filter(item => item.id !== target.id) : [await response.json(), ...read()];
       setLinks(updated);
       localStorage.setItem(key, JSON.stringify(updated));
       setMessage(target ? "Ссылка отозвана." : "Ссылка создана. Скопируйте её из поля ниже.");

@@ -15,7 +15,7 @@ export default async function TripPage() {
     <header><Link className="brand" href="/"><span aria-hidden>↗</span> Weekend Compass</Link></header>
     <section className={styles.card}>
       {invited ? <Wizard tomorrow={tomorrow}/> : <Invitation/>}
-      <Sharing/>
+      {!invited && <Sharing/>}
     </section>
   </main>;
 }

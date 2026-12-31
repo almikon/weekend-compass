@@ -5,6 +5,8 @@ import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { loadCatalog } from "../../lib/catalog/catalog";
 import { planTrips, type TripInput } from "../../lib/trip/plan";
+import { publicationDraft, publish, readPublication, revokePublication } from "../../lib/trip/publication";
+import { MemoryCache } from "../../lib/cache/cache-port";
 
 test.use({ trace: "off" });
 test.setTimeout(90000);
@@ -38,6 +40,7 @@ async function enter(page: Page, walk = false, rain = false) {
       localTime: `${input.date}T11:00`, precipitation: 1, rainProbability: 75,
       temperature: null, windSpeed: null, cloudCover: null, weatherCode: null,
     }] } : null);
+    for (const plan of result.plans) plan.draft = publicationDraft(plan, input.date, "test", "test");
     await route.fulfill({ json: result });
   });
   await page.goto("/trip");
@@ -268,6 +271,37 @@ test("reads and deletes an offline trip after restarting the browser", async ({ 
     await context.close();
     await rm(profile, { recursive: true, force: true, maxRetries: 5 });
   }
+});
+
+test("shared view in a separate profile cannot plan and stops working after revocation", async ({ page, browser, baseURL }) => {
+  const cache = new MemoryCache();
+  const guest = await browser.newContext({ baseURL });
+  try {
+    for (const context of [page.context(), guest]) {
+      await context.route("**/api/trip/share", async route => {
+        const { id, draft, revoke } = route.request().postDataJSON();
+        if (draft) return route.fulfill({ status: 201, json: await publish(cache, draft, "test", "test") });
+        if (revoke) return route.fulfill({ json: await revokePublication(cache, id, revoke) });
+        const data = await readPublication(cache, id);
+        await route.fulfill({ status: data ? 200 : 404, json: data ?? {} });
+      });
+    }
+    await choose(page);
+    await page.getByText("Поделиться программой").click();
+    await page.getByRole("button", { name: "Создать ссылку на 30 дней" }).click();
+    const url = await page.getByLabel(/Ссылка до/).inputValue();
+    expect(url).toMatch(/\/shared#[\w-]{43}$/);
+    const viewer = await guest.newPage();
+    await viewer.goto(url);
+    await expect(viewer.getByRole("heading", { name: "Учебный парк" })).toBeVisible();
+    await expect(viewer.getByRole("link")).toHaveCount(0);
+    await expect(viewer.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+    expect((await guest.request.post("/api/trip", { data: {}, headers: { origin: baseURL! } })).status()).toBe(403);
+    await page.getByRole("button", { name: "Отозвать ссылку" }).click();
+    await expect(page.getByText("Ссылка отозвана.")).toBeVisible();
+    await viewer.reload();
+    await expect(viewer.getByText(/отозвана или истекла/)).toBeVisible();
+  } finally { await guest.close(); }
 });
 
 test("@a11y guest program works without a map", async ({ page }) => {

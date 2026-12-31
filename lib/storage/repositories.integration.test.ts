@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { POST as trip } from "../../app/api/trip/route";
+import { POST as share } from "../../app/api/trip/share/route";
 import * as providers from "../providers";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
@@ -143,6 +144,7 @@ integration("PostgreSQL repositories", () => {
     const routing = vi.spyOn(providers, "createOsrmRoutingProvider").mockReturnValue({ estimate });
     const weather = vi.spyOn(providers.weatherProvider, "getForecast").mockRejectedValue(new Error("No forecast"));
     try {
+      vi.stubEnv("BETTER_AUTH_SECRET", randomUUID());
       vi.stubEnv("TRIP_INVITATIONS", "");
       expect((await query(100)).status).toBe(403);
       vi.stubEnv("TRIP_INVITATIONS", `${createHash("sha256").update(code).digest("hex")}@2099-01-01`);
@@ -151,7 +153,22 @@ integration("PostgreSQL repositories", () => {
       const response = await query(100);
       expect(response.status).toBe(200);
       expect(response.headers.get("cache-control")).toContain("no-store");
-      expect((await response.json()).plans[0].id).toBe(place.id);
+      const plan = (await response.json()).plans[0];
+      expect(plan.id).toBe(place.id);
+      const post = (body: object, invited = false) => share(new NextRequest("http://localhost/api/trip/share", {
+        method: "POST", headers: { "content-type": "application/json", cookie: invited ? `wc-trip=${code}` : "" },
+        body: JSON.stringify(body),
+      }));
+      expect((await post({ draft: plan.draft })).status).toBe(403);
+      const created = await post({ draft: plan.draft }, true);
+      expect(created.status).toBe(201);
+      const { id, revoke } = await created.json();
+      const view = await post({ id });
+      expect(view.headers.get("cache-control")).toContain("no-store");
+      expect((await view.json()).summary.stops[0].name).toBe(place.name);
+      expect((await post({ id, revoke: id })).status).toBe(403);
+      expect((await post({ id, revoke })).status).toBe(200);
+      expect((await post({ id })).status).toBe(404);
       expect(estimate).toHaveBeenCalledTimes(2);
       expect(await (await query(1)).json()).toEqual({ plans: [], alternatives: [], unverified: [], unavailable: false });
       await db.delete(schema.catalogSnapshot);

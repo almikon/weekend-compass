@@ -20,7 +20,8 @@ function sign(payload: string, invitation: string, secret: string) {
 }
 
 // Issue only from a server-generated plan. Never accept user-authored titles or routes.
-export function publicationDraft(plan: Plan, date: string, invitation: string, secret: string, now = Date.now()) {
+export function publicationDraft(plan: Pick<Plan, "name" | "events" | "cost" | "incomplete" | "stops">,
+  date: string, invitation: string, secret: string, now = Date.now()) {
   const data = summary.parse({
     date, name: plan.name, home: plan.events.at(-1)?.[0], subtotal: plan.cost.subtotal, incomplete: plan.incomplete,
     stops: plan.stops.map(({ name, start, end }) => ({ name, start, end })),

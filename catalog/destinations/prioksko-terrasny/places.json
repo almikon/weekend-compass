@@ -40,5 +40,32 @@
       ],
       "notes": "Только с экскурсоводом. 2–11 января группы отправляются каждый час. Индивидуальные посетители покупают билеты до начала экскурсии в административном здании. Взрослый: 800 ₽ за экскурсию и 300 ₽ за посещение территории. Организованная парковка есть."
     }
+  },
+  {
+    "id": "prioksko-terrasny-wooden-bison",
+    "name": "Деревянный зубр на площади Центральной усадьбы",
+    "categoryIds": ["nature", "culture", "family"],
+    "sources": [
+      { "url": "https://pt-zapovednik.ru/zubr-v-podarok/", "checkedOn": "2026-12-31" },
+      { "url": "https://pt-zapovednik.ru/kontakty/", "checkedOn": "2026-12-31" },
+      { "url": "https://pt-zapovednik.ru/pravila-poseshheniya/", "checkedOn": "2026-12-31" },
+      { "url": "https://pt-zapovednik.ru/uslugi/", "checkedOn": "2026-12-31" }
+    ],
+    "entrance": { "latitude": 54.912120, "longitude": 37.573350 },
+    "parking": null,
+    "schedule": {
+      "week": { "mon": [], "tue": [], "wed": [], "thu": [], "fri": [], "sat": [], "sun": [] },
+      "exceptions": { "2027-01-03": [{ "open": "08:30", "close": "19:00" }] },
+      "validThrough": "2027-01-03"
+    },
+    "bookingRequired": false,
+    "durationMinutes": 15,
+    "season": "Только в рамках того же посещения усадьбы по билету к зубрам. Точка на карте — вход на усадьбу.",
+    "weather": "Скульптура на открытой площади.",
+    "tariffs": null,
+    "children": null,
+    "pets": "Домашние животные запрещены.",
+    "accessibility": null,
+    "exertion": "После экскурсии осмотреть скульптуру на площади. Выходить на заповедные тропы без экскурсовода нельзя."
   }
 ]

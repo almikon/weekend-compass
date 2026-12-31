@@ -60,5 +60,32 @@
       "advertisedFromRubles": 200,
       "notes": "2–10 января касса до 18:45. Самостоятельный осмотр, билеты в кассе или онлайн. Цена выходного дня от 200 ₽. На странице Манежа указано 250 ₽ для взрослого без разбивки по дням. Полную цену на дату и наличие мест уточнить при покупке."
     }
+  },
+  {
+    "id": "zvenigorod-chekhov",
+    "name": "Сквер у памятника А. П. Чехову",
+    "categoryIds": ["history", "culture", "relax"],
+    "sources": [
+      { "url": "https://www.visitodintsovo.ru/putevoditel/spisok-dostoprimechatelnostey/1105/", "checkedOn": "2026-12-31" },
+      { "url": "https://exa.ai/library/place/g3yzb6gm0ts", "checkedOn": "2026-12-31" },
+      { "url": "https://unplaces.ru/Monument.php?id=127", "checkedOn": "2026-12-31" },
+      { "url": "https://zvenmuseum.ru/excursion/chehov_zvenigorod/", "checkedOn": "2026-12-31" }
+    ],
+    "entrance": { "latitude": 55.729987, "longitude": 36.853808 },
+    "parking": null,
+    "schedule": {
+      "week": { "mon": [], "tue": [], "wed": [], "thu": [], "fri": [], "sat": [], "sun": [] },
+      "exceptions": { "2027-01-03": [{ "open": "10:00", "close": "16:00" }] },
+      "validThrough": "2027-01-03"
+    },
+    "bookingRequired": false,
+    "durationMinutes": 20,
+    "season": "Самостоятельная прогулка по скверу у дома 12 на Московской улице. Экскурсия музея в программу не входит.",
+    "weather": "На улице. При гололёде прогулку лучше пропустить.",
+    "tariffs": [{ "minAge": 0, "maxAge": null, "rubles": 0 }],
+    "children": null,
+    "pets": null,
+    "accessibility": null,
+    "exertion": "От Манежа пешком по Московской улице, затем к прежней парковке."
   }
 ]

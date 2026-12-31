@@ -62,5 +62,30 @@
       ],
       "notes": "Самостоятельный осмотр постоянной экспозиции. Праздничный график 2–8 января: 10:00–17:00, касса до 16:30. На осмотр отведено время обзорной экскурсии. Парковка у кремля платная, тариф уточнить."
     }
+  },
+  {
+    "id": "kolomna-donskoy",
+    "name": "Памятник Дмитрию Донскому у стены кремля",
+    "categoryIds": ["history", "culture"],
+    "sources": [
+      { "url": "https://kolomna-kreml.ru/mesta-v-kremle/dostoprimechatelnosti/pamyatnik-svyatomu-blagovernomu-knyazyu-dmitriyu-donskomu/", "checkedOn": "2026-12-31" },
+      { "url": "https://xn--80aabjhkiabkj9b0amel2g.xn--p1ai/post/pamyatnik-dmitriyu-donskomu-1169", "checkedOn": "2026-12-31" }
+    ],
+    "entrance": { "latitude": 55.104015, "longitude": 38.750672 },
+    "parking": null,
+    "schedule": {
+      "week": { "mon": [], "tue": [], "wed": [], "thu": [], "fri": [], "sat": [], "sun": [] },
+      "exceptions": { "2027-01-03": [{ "open": "10:00", "close": "16:00" }] },
+      "validThrough": "2027-01-03"
+    },
+    "bookingRequired": false,
+    "durationMinutes": 20,
+    "season": "Дневная остановка у стены между Маринкиной и Грановитой башнями. Без входа в башни.",
+    "weather": "На улице. При гололёде прогулку лучше пропустить.",
+    "tariffs": [{ "minAge": 0, "maxAge": null, "rubles": 0 }],
+    "children": null,
+    "pets": null,
+    "accessibility": null,
+    "exertion": "Пешком от краеведческого музея, затем обратно к той же парковке."
   }
 ]

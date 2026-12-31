@@ -22,6 +22,31 @@ describe("catalog", () => {
     }
   });
 
+  it.each([
+    ["kolomna", "kolomna-local-history", "kolomna-donskoy", 690, 1002],
+    ["zvenigorod", "zvenigorod-manezh", "zvenigorod-chekhov", 630, 902],
+    ["prioksko-terrasny", "prioksko-terrasny-bison-trail", "prioksko-terrasny-wooden-bison", 660, 986],
+  ] as const)("fits both stops on the reference day in %s", async (id, firstId, secondId, start, home) => {
+    const day = "2027-01-03";
+    const minutes = (value: string) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
+    const group = (await loadCatalog("catalog")).destinations.find(g => g.destination.id === id)!;
+    const first = group.places.find(p => p.id === firstId)!;
+    const second = group.places.find(p => p.id === secondId)!;
+    const check = first.visitCheck!;
+    expect(check.date).toBe(day);
+    expect(540 + check.route.outboundMinutes + 15).toBeLessThanOrEqual(start);
+    if (check.sessionStarts) expect(check.sessionStarts.map(minutes)).toContain(start);
+    else expect((first.schedule!.exceptions[day] ?? first.schedule!.week.sun).some(slot =>
+      minutes(slot.open) <= start && start + first.durationMinutes <= minutes(slot.close))).toBe(true);
+    const walkStart = start + first.durationMinutes + 30;
+    const end = walkStart + second.durationMinutes;
+    expect(second.parking).toBeNull();
+    expect(second.schedule!.exceptions[day].some(slot =>
+      minutes(slot.open) <= walkStart && end <= minutes(slot.close))).toBe(true);
+    expect(end + 15 + 60 + 30 + check.route.returnMinutes).toBe(home);
+    expect(home).toBeLessThanOrEqual(20 * 60);
+  });
+
   it("requires a parking point for a reference drive and valid local session times", async () => {
     const catalog = await fixture();
     const place = catalog.destinations[0].places[0];

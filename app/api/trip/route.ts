@@ -10,11 +10,13 @@ import { getDatabase } from "@/lib/storage/client";
 import { catalogSnapshot } from "@/lib/storage/schema";
 import { inviteCookie, inviteExpiry } from "@/lib/trip/invite";
 import { planTrips, tripInput } from "@/lib/trip/plan";
+import { publicationDraft } from "@/lib/trip/publication";
 
 export async function POST(request: NextRequest) {
   const denied = rejectCrossOriginMutation(request);
   if (denied) return denied;
-  if (!inviteExpiry(request.cookies.get(inviteCookie)?.value)) return new NextResponse(null, { status: 403 });
+  const invitation = request.cookies.get(inviteCookie)?.value;
+  if (!invitation || !inviteExpiry(invitation)) return new NextResponse(null, { status: 403 });
   const limited = await enforceRateLimit(request, "search");
   if (limited) return limited;
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(25000)]);
@@ -29,6 +31,13 @@ export async function POST(request: NextRequest) {
       const routing = createRoutingService(createOsrmRoutingProvider(), { cacheTtlMs: 0, fallbackCacheTtlMs: 0 });
       const result = await planTrips(input.data, catalog, routing,
         (point, date) => weatherProvider.getForecast(point, [date]));
+      const secret = process.env.BETTER_AUTH_SECRET;
+      if (secret && process.env.REDIS_URL) {
+        for (const plan of [...result.plans, ...result.unverified, ...result.alternatives]) {
+          plan.draft = publicationDraft(plan, input.data.date, invitation, secret);
+          if (plan.backup) plan.backup.draft = publicationDraft(plan.backup, input.data.date, invitation, secret);
+        }
+      }
       return NextResponse.json(result, { headers: { "Cache-Control": "private, no-store" } });
     } catch (error) {
       return new NextResponse(null, { status: error instanceof RequestBodyError ? error.status : 503 });

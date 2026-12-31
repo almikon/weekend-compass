@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { paces } from "./pace";
+import { assessRain, type TripForecast } from "./rain";
 import categories from "../../catalog/categories.json";
 import type { Catalog } from "../catalog/schema";
 import { haversineKm } from "../geo";
@@ -29,6 +30,7 @@ export const tripInput = z.strictObject({
   lunchRubles: z.int().min(0).max(50000),
   budgetRubles: z.int().positive().optional(),
   pace: z.enum(["relaxed", "moderate", "active"]).optional(),
+  preferIndoors: z.boolean().optional(),
 }).refine(r => r.leave < r.homeBy);
 
 export type TripInput = z.infer<typeof tripInput>;
@@ -139,7 +141,7 @@ export function buildPlan(input: TripInput, group: Group, place: Place, out: Rou
   const { end, lunch, depart, home } = visits[visits.length - 1];
   const stops = visits.map(({ place: p, start: at, end: until }) => ({
     id: p.id, name: p.name, entrance: p.entrance, source: p.sources[0].url,
-    start: clock(at), end: clock(until), walkMinutes: p.walkFrom?.minutes,
+    start: clock(at), end: clock(until), walkMinutes: p.walkFrom?.minutes, setting: p.setting,
     notes: p.walkFrom ? [p.season, p.exertion, p.weather].filter(Boolean).join(" ") : undefined,
     ...admission(p, input), matches: matchNames(input, [p]),
   }));
@@ -167,7 +169,7 @@ export function buildPlan(input: TripInput, group: Group, place: Place, out: Rou
     parking: place.parking, entrance: place.entrance, source: place.sources[0].url,
     notes: check?.notes, accessibility: place.accessibility, exertion: place.exertion,
     people, children: input.party?.ages.length ? place.children : null,
-    out, back, weather: null as string | null,
+    out, back,
     cost: { ticket, fuel, lunch: lunchCost, subtotal },
     events: [
       [input.leave, "Выезд из Москвы"],
@@ -185,21 +187,24 @@ export function buildPlan(input: TripInput, group: Group, place: Place, out: Rou
   };
 }
 
-export type Plan = NonNullable<ReturnType<typeof buildPlan>>;
+type Schedule = NonNullable<ReturnType<typeof buildPlan>>;
+type Option = Schedule & ReturnType<typeof assessRain>;
+export type Plan = Option & { backup?: Option };
 const priority = { plans: 0, unverified: 1, alternatives: 2 };
-function compare(a: Plan, b: Plan) {
+function compare(a: Option, b: Option, preferIndoors: boolean) {
+  const rain = Number(!!a.warnings.length) - Number(!!b.warnings.length);
   return priority[a.section] - priority[b.section] ||
-    b.matches.length - a.matches.length || a.out.durationMinutes - b.out.durationMinutes ||
+    (preferIndoors && rain) || b.matches.length - a.matches.length || rain ||
+    a.out.durationMinutes - b.out.durationMinutes ||
     Number(a.incomplete) - Number(b.incomplete) || a.cost.subtotal - b.cost.subtotal ||
     a.name.localeCompare(b.name, "ru");
 }
 
 export async function planTrips(input: TripInput, catalog: Catalog, routing: RoutingProvider,
-  forecast: (point: Coordinates, date: string) => Promise<string | null>) {
-  const plans: Plan[] = [];
+  forecast: (point: Coordinates, date: string) => Promise<TripForecast | null>) {
+  const candidates: { group: Group; place: Place; plan: Schedule }[] = [];
   let unavailable = false;
   for (const group of catalog.destinations) {
-    let best: Plan | undefined;
     for (const place of group.places) {
       if (!place.parking || !eligible(place, input.party) || visitStart(place, input.date, minutes(input.leave) + 15) === undefined) continue;
       const distanceKm = haversineKm(input.origin, place.parking);
@@ -214,14 +219,38 @@ export async function planTrips(input: TripInput, catalog: Catalog, routing: Rou
         continue;
       }
       const plan = buildPlan(input, group, place, out, back);
-      if (plan && (!best || compare(plan, best) < 0)) best = plan;
+      if (plan) candidates.push({ group, place, plan });
     }
-    if (best) plans.push(best);
   }
-  await Promise.all(plans.map(async plan => {
-    plan.weather = await forecast(plan.entrance, input.date).catch(() => null);
+  const rank = (a: Option, b: Option) => compare(a, b, !!input.preferIndoors);
+  const evaluated = await Promise.all(candidates.map(async ({ group, place, plan }) => {
+    const data = await forecast(plan.entrance, input.date).catch(() => null);
+    return { group, place, data, option: { ...plan, ...assessRain(input.date, plan.stops, data) } };
   }));
-  plans.sort(compare);
+  const best = new Map<Group, Plan>();
+  for (const { group, option } of evaluated) {
+    const previous = best.get(group);
+    if (!previous || rank(option, previous) < 0) best.set(group, option);
+  }
+  const plans: Plan[] = [...best.values()].sort(rank);
+  if (plans.some(p => p.warnings.length)) {
+    // Each parking site already has its own verified outbound and return routes.
+    const indoor = evaluated.flatMap(({ group, place, data, option }) => {
+      if (place.setting !== "indoor") return [];
+      const places = group.places.filter(p => p.setting === "indoor");
+      const plan = buildPlan(input, { ...group, places }, place, option.out, option.back);
+      if (!plan || plan.section === "alternatives") return [];
+      const rain = assessRain(input.date, plan.stops, data);
+      return rain.warnings.length ? [] : [{ group, option: { ...plan, ...rain } }];
+    }).sort((a, b) => rank(a.option, b.option));
+    for (const [group, plan] of best) {
+      if (!plan.warnings.length) continue;
+      const replacements = indoor.filter(candidate =>
+        candidate.option.stops.some(stop => !plan.stops.some(s => s.id === stop.id)));
+      const backup = replacements.find(candidate => candidate.group === group) ?? replacements[0];
+      if (backup) plan.backup = backup.option;
+    }
+  }
   return {
     plans: plans.filter(p => p.section === "plans"),
     unverified: plans.filter(p => p.section === "unverified"),

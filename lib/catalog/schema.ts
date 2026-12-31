@@ -65,6 +65,7 @@ const place = z.strictObject({
   durationMinutes: z.int().positive().max(1440),
   season: text.nullable(),
   weather: text.nullable(),
+  setting: z.enum(["indoor", "outdoor"]).optional(),
   tariffs: z.array(tariff).min(1).nullable(),
   children: text.nullable(),
   minimumAge: z.int().min(0).max(18).optional(),

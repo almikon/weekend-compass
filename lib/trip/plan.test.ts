@@ -4,6 +4,7 @@ import { loadCatalog } from "../catalog/catalog";
 import type { RouteEstimate } from "../types";
 import { inviteExpiry } from "./invite";
 import { buildPlan, moscowDay, planTrips, tripInput, type TripInput } from "./plan";
+import { assessRain, type TripForecast } from "./rain";
 
 const input: TripInput = {
   date: "2027-01-03", leave: "09:00", homeBy: "20:00",
@@ -18,6 +19,64 @@ const fixture = async () => {
   place.parking = { latitude: 55.5, longitude: 37.6 };
   return { catalog, group, place };
 };
+
+const forecastAt = (end: string, rainProbability = 60): TripForecast => ({
+  utcOffsetSeconds: 10800, days: [], hours: [{
+    localTime: `${input.date}T${end}`, precipitation: 0, rainProbability, temperature: null,
+    windSpeed: null, cloudCover: null, weatherCode: null,
+  }],
+});
+
+describe("rain during the trip", () => {
+  it("matches only overlapping local hours, including walks, without treating missing data as dry", () => {
+    const stop = { name: "Парк", setting: "outdoor" as const, start: "11:15", end: "12:00" };
+    const run = (data: TripForecast | null) => assessRain(input.date, [stop], data);
+    expect(run(forecastAt("11:00")).warnings).toEqual([]);
+    expect(run(forecastAt("13:00")).warnings).toEqual([]);
+    expect(run(forecastAt("12:00", 50)).warnings).toEqual(["11:15–12:00 · Парк"]);
+    expect(run(forecastAt("12:00", 49))).toMatchObject({ warnings: [], missingHours: false });
+    expect(run(null)).toMatchObject({ warnings: [], missingHours: true });
+    expect(run({ ...forecastAt("12:00"), utcOffsetSeconds: 0 }).missingHours).toBe(true);
+    const data = forecastAt("13:00", 0);
+    data.hours[0].precipitation = 0.2;
+    expect(assessRain(input.date, [stop, { name: "Музей", setting: "indoor", start: "12:30",
+      end: "13:00", walkMinutes: 15 }], data).warnings).toEqual(["12:00–12:15 · переход к месту «Музей»"]);
+  });
+
+  it("ranks a dry venue, recomputes its route, timing and fares, and rejects unavailable replacements", async () => {
+    const { catalog, group, place } = await fixture();
+    place.setting = "outdoor";
+    const museum = structuredClone(group);
+    museum.destination.name = "Музей";
+    const hall = museum.places[0];
+    hall.id = "museum";
+    hall.setting = "indoor";
+    hall.categoryIds = ["history"];
+    hall.parking = { latitude: 55.4, longitude: 37.6 };
+    hall.tariffs = [{ minAge: 0, maxAge: null, rubles: 400 }];
+    hall.schedule!.exceptions[input.date] = [{ open: "12:00", close: "15:00" }];
+    catalog.destinations.push(museum);
+    const run = (change: Partial<TripInput> = {}, hour = "12:00") => planTrips({ ...input, ...change }, catalog,
+      { estimate: async (_, c) => c.id === "museum" ? { ...drive, durationMinutes: 115, distanceKm: 120 } : drive },
+      async () => forecastAt(hour));
+    const wet = await run();
+    expect(wet.plans.map(p => p.id)).toEqual(["museum", place.id]);
+    const replacement = wet.plans[1].backup!;
+    expect(replacement).toMatchObject({ id: "museum", cost: { fuel: 1248, ticket: 400, subtotal: 2448 } });
+    expect(replacement.stops[0].start).toBe("12:00");
+    expect(replacement.events.at(-1)?.[0]).toBe("16:10");
+    expect((await run({}, "19:00")).plans[0].id).toBe(place.id);
+    expect((await run({ interests: ["nature"] })).plans[0].id).toBe(place.id);
+    expect((await run({ interests: ["nature"], preferIndoors: true })).plans[0].id).toBe("museum");
+    expect((await run({ budgetRubles: 2300 })).unverified[0].backup).toBeUndefined();
+    expect((await run({ homeBy: "16:00" })).plans[0].backup).toBeUndefined();
+    hall.schedule!.exceptions[input.date] = [];
+    const alone = await run();
+    expect(alone.plans).toHaveLength(1);
+    expect(alone.plans[0].warnings).toHaveLength(1);
+    expect(alone.plans[0].backup).toBeUndefined();
+  });
+});
 
 describe("guest day", () => {
   it("separates both inclusive 15% limits and preserves mandatory constraints", async () => {

@@ -43,12 +43,25 @@ async function enter(page: Page, walk = false, rain = false) {
     for (const plan of result.plans) plan.draft = publicationDraft(plan, input.date, "test", "test");
     await route.fulfill({ json: result });
   });
+  // Each scenario gets its own browser profile. Exercise the rate-limited form separately.
+  await page.context().addCookies([{ name: "wc-trip", value: "playwright-only".repeat(3),
+    url: "http://127.0.0.1:3100/", httpOnly: true, sameSite: "Strict" }]);
   await page.goto("/trip");
-  await page.getByLabel("Код приглашения").fill("playwright-only".repeat(3));
-  await page.getByRole("button", { name: "Продолжить" }).click();
   await expect(page.getByLabel("Дата поездки", { exact: true })).toBeVisible({ timeout: 30000 });
   await expect(page.getByRole("heading", { name: "Когда выезжаем?" })).toBeFocused();
 }
+
+test("invitation form denies an invalid code and grants guest access without a URL token", async ({ page }) => {
+  await page.goto("/trip");
+  const field = page.getByLabel("Код приглашения");
+  await field.fill("invalid");
+  await page.getByRole("button", { name: "Продолжить" }).click();
+  await expect(page.getByText(/Проверьте код/)).toBeVisible();
+  await field.fill("playwright-only".repeat(3));
+  await page.getByRole("button", { name: "Продолжить" }).click();
+  await expect(page.getByLabel("Дата поездки", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/trip$/);
+});
 
 async function choose(page: Page) {
   await enter(page);

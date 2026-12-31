@@ -82,6 +82,25 @@ test("orders a walking stop after the main visit on the timeline and map", async
   }
 });
 
+test("opens only the selected parking or entrance in a browser without referrer", async ({ page, context }) => {
+  await choose(page);
+  await context.route("https://2gis.ru/**", route => route.fulfill({ body: "map", contentType: "text/plain" }));
+  for (const [i, lat, lon] of [[0, "55.68", "37.33"], [1, "55.67", "37.34"]] as const) {
+    const point = page.locator("details").nth(i);
+    await point.locator("summary").press("Enter");
+    const links = point.getByRole("link");
+    await expect(links).toHaveCount(3);
+    await expect(links.nth(0)).toHaveAttribute("href", `https://yandex.ru/maps/?pt=${lon},${lat}&z=17`);
+    await expect(links.nth(1)).toHaveAttribute("href", `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`);
+    const popup = page.waitForEvent("popup");
+    await links.nth(2).press("Enter");
+    const tab = await popup;
+    await expect(tab).toHaveURL(`https://2gis.ru/geo/${lon},${lat}`);
+    expect(await tab.evaluate(() => document.referrer)).toBe("");
+    await tab.close();
+  }
+});
+
 test("guest selects a trip, sees map, costs and a timed return", async ({ page }) => {
   await choose(page);
   await expect(page.getByRole("heading", { name: "Расходы на одного" })).toBeVisible();

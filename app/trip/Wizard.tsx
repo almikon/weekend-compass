@@ -7,6 +7,7 @@ import { RussianDate } from "../components/RussianDate";
 import categories from "../../catalog/categories.json";
 import type { Plan, TripInput } from "@/lib/trip/plan";
 import { paces } from "@/lib/trip/pace";
+import { navigationLinks } from "@/lib/trip/navigation";
 import type { Coordinates } from "@/lib/types";
 import styles from "./trip.module.css";
 
@@ -82,6 +83,14 @@ function Rain({ plan, choose }: { plan: Plan; choose: (option: Plan) => void }) 
   </>;
 }
 
+function Navigate({ label, point }: { label: string; point: Coordinates }) {
+  return <details className={styles.navigate}>
+    <summary>{label}</summary>
+    {Object.entries(navigationLinks(point)).map(([name, href]) =>
+      <a key={name} href={href} target="_blank" rel="noopener noreferrer">{name} ↗</a>)}
+  </details>;
+}
+
 function Program({ plan, origin, choose }: { plan: Plan; origin: Coordinates; choose: (option: Plan) => void }) {
   const [failed, setFailed] = useState(false);
   const [map, setMap] = useState<typeof import("../components/DestinationMap")>();
@@ -103,7 +112,11 @@ function Program({ plan, origin, choose }: { plan: Plan; origin: Coordinates; ch
     <ol className={styles.timeline}>{plan.events.map(([time, label]) =>
       <li key={`${time}-${label}`}><time>{time}</time><span>{label}</span></li>)}</ol>
     <p>{plan.notes}</p><p>{plan.accessibility} {plan.exertion}</p>
+    <h2>Открыть в навигаторе</h2>
+    <p>Выберите точку и карту. Передаём только координаты выбранного места.</p>
+    <Navigate label="Общая парковка" point={plan.parking}/>
     {plan.stops.map((stop, i) => <div key={stop.id}>
+      <Navigate label={`Вход ${i + 1} · ${stop.name}`} point={stop.entrance}/>
       <a href={stop.source} target="_blank" rel="noreferrer">{i + 1}. {stop.name} ↗</a>
       {stop.notes && <p>{stop.notes}</p>}
       {stop.missing > 0 && <p>Уточните стоимость входа для {stop.missing} чел.</p>}
